@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Takvim yalnızca okunur. Takvime yazma ve internet izni yoktur; IntegrationTest bunu doğrular. -->
+    <!-- Takvim yalnızca okunur. Takvime yazma izni yoktur; IntegrationTest bunu doğrular. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Yalnızca uygulama içi güncelleme için. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:name=".App"
@@ -13,7 +18,8 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="false"
-        android:theme="@style/Theme.Acilis">
+        android:theme="@style/Theme.Acilis"
+        android:usesCleartextTraffic="${duzMetin}">
 
         <activity
             android:name=".MainActivity"
@@ -28,6 +34,7 @@
 
         <receiver android:name=".alarm.AlarmReceiver" android:exported="false" />
         <receiver android:name=".alarm.ActionReceiver" android:exported="false" />
+        <receiver android:name=".update.InstallReceiver" android:exported="false" />
         <receiver android:name=".alarm.SystemReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

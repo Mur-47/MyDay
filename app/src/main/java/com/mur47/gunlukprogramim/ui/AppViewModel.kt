@@ -103,6 +103,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         permissions.value = readPermissions()
         refresh.update { it + 1 }
         viewModelScope.launch { repo.ensureDays(); app.syncAlarms() }
+        viewModelScope.launch { app.updater.check() }
     }
 
     private fun readPermissions() =
@@ -231,6 +232,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteOneOff(id: Long) {
         viewModelScope.launch { repo.deleteOneOff(id); say("Görev silindi.") }
+    }
+
+    // --- Güncelleme ---
+
+    val update get() = app.updater.state
+
+    /** İndirme, ekran döndürülse ya da kapansa da sürsün diye uygulama kapsamında çalışır. */
+    fun installUpdate() { app.scope.launch { app.updater.downloadAndInstall() } }
+
+    fun checkUpdate() {
+        viewModelScope.launch {
+            say(
+                when (app.updater.check(force = true)) {
+                    true -> "Yeni sürüm var."
+                    false -> "Uygulama güncel."
+                    null -> "Güncelleme denetlenemedi. İnternet bağlantını kontrol et."
+                },
+            )
+        }
     }
 
     // --- Kategoriler ve ayarlar ---

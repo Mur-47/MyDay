@@ -14,7 +14,7 @@ captures/
 # Kurulum dosyaları (kişisel programı içerebilir)
 *.apk
 # Herkese açık, kişisel program içermeyen sürüm
-!/indir/MyDay.apk
+!/indir/MyDay-*.apk
 *.aab
 *.idsig
 # Uygulamadan alınan yedekler

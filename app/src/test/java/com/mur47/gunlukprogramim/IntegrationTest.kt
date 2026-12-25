@@ -78,12 +78,11 @@ class IntegrationTest {
             .putExtra(Scheduler.EXTRA_TARGET, target),
     )
 
-    @Test fun `izinler - takvime yazma ve internet yok`() {
+    @Test fun `izinler - takvime yazma yok`() {
         val requested = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
             .requestedPermissions!!.toSet()
         assertTrue(Manifest.permission.READ_CALENDAR in requested)
         assertTrue(Manifest.permission.WRITE_CALENDAR !in requested)
-        assertTrue(Manifest.permission.INTERNET !in requested)
     }
 
     @Test fun `gun olusur ve her gorevin iki alarmi kurulur`() = runBlocking {

@@ -38,6 +38,20 @@ class MainActivity : ComponentActivity() {
         vm.onResume()
     }
 
+    /** Bilinmeyen kaynak izni ekranından dönünce, izin verildiyse güncelleme kaldığı yerden sürer. */
+    private val installPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (packageManager.canRequestPackageInstalls()) vm.installUpdate()
+    }
+
+    private fun update() {
+        if (packageManager.canRequestPackageInstalls()) return vm.installUpdate()
+        try {
+            installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+        } catch (e: android.content.ActivityNotFoundException) {
+            (application as App).updater.failed("Telefonun ayarlarından MyDay'e uygulama yükleme izni ver, sonra yeniden dene.")
+        }
+    }
+
     /** Telefonun dili ne olursa olsun tarih ve saat seçiciler dahil her şey Türkçe. */
     override fun attachBaseContext(newBase: Context) {
         val config = Configuration(newBase.resources.configuration).apply { setLocale(App.TURKISH) }
@@ -51,9 +65,10 @@ class MainActivity : ComponentActivity() {
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
         if (savedInstanceState == null) handle(intent)
-        val actions = PermissionActions(::requestNotifications, ::requestExactAlarms) {
-            calendarRequest.launch(Manifest.permission.READ_CALENDAR)
-        }
+        val actions = PermissionActions(
+            ::requestNotifications, ::requestExactAlarms,
+            { calendarRequest.launch(Manifest.permission.READ_CALENDAR) }, ::update,
+        )
         setContent { AppTheme { AppRoot(vm, actions) } }
     }
 

@@ -11,6 +11,7 @@ import com.mur47.gunlukprogramim.data.AppDatabase
 import com.mur47.gunlukprogramim.data.CalendarReader
 import com.mur47.gunlukprogramim.data.MIGRATION_1_2
 import com.mur47.gunlukprogramim.data.Repository
+import com.mur47.gunlukprogramim.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,9 +25,11 @@ class App : Application() {
     /** Testlerde değiştirilebilir. */
     var clock: () -> LocalDateTime = ::nowIstanbul
     var seed: () -> String? = ::readSeed
+    var newUpdater: () -> Updater = { Updater(this) }
 
     val calendar by lazy { CalendarReader(this) }
     val notifier by lazy { Notifier(this) }
+    val updater by lazy { newUpdater() }
     val scheduler by lazy { Scheduler(this) }
     val repository by lazy {
         Repository(

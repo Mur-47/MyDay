@@ -19,8 +19,14 @@ android {
         applicationId = "com.mur47.gunlukprogramim"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "2.0"
+        versionCode = 5
+        versionName = "2.1"
+
+        // -PguncellemeAdresi=http://… yalnızca yerel deneme içindir.
+        val testUrl = providers.gradleProperty("guncellemeAdresi").orNull
+        buildConfigField("String", "UPDATE_URL", "\"${testUrl ?: "https://raw.githubusercontent.com/Mur-47/MyDay/main/indir/"}\"")
+        manifestPlaceholders["duzMetin"] = (testUrl != null).toString()
+        providers.gradleProperty("denemeSurumu").orNull?.let { versionCode = it.toInt(); versionName = "$it.0" }
     }
 
     // İsteğe bağlı yerel başlangıç programı (ozel/ git dışındadır). -Pgenel ile dahil edilmez.

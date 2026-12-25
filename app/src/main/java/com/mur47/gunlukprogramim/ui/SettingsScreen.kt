@@ -33,14 +33,15 @@ import com.mur47.gunlukprogramim.R
 import com.mur47.gunlukprogramim.core.AppSettings
 import com.mur47.gunlukprogramim.core.Countdown
 import com.mur47.gunlukprogramim.core.DAY_MIN
+import com.mur47.gunlukprogramim.update.UpdateState
 import java.time.LocalDate
 
-class PermissionActions(val notifications: () -> Unit, val exactAlarms: () -> Unit, val calendar: () -> Unit)
+class PermissionActions(val notifications: () -> Unit, val exactAlarms: () -> Unit, val calendar: () -> Unit, val update: () -> Unit)
 
 @Composable
 fun SettingsScreen(
     permissions: Permissions, actions: PermissionActions, settings: AppSettings, today: LocalDate, onCountdown: (Countdown?) -> Unit,
-    onDayEnd: (Int) -> Unit, onCategories: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onClose: () -> Unit,
+    onDayEnd: (Int) -> Unit, onCategories: () -> Unit, update: UpdateState, onCheckUpdate: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onClose: () -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = Zemin) {
         Column(Modifier.systemBarsPadding()) {
@@ -78,8 +79,13 @@ fun SettingsScreen(
                 Panel {
                     Text("MyDay ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                     Text("Geliştiren: Mur-47", style = MaterialTheme.typography.bodyMedium, color = YaziSoluk)
-                    Text("Çevrimdışı çalışır, verilerin telefonunda kalır.", style = MaterialTheme.typography.bodyMedium, color = YaziSoluk)
+                    Text(
+                        "Çevrimdışı çalışır, verilerin telefonunda kalır. İnternet yalnızca güncelleme için kullanılır.",
+                        style = MaterialTheme.typography.bodyMedium, color = YaziSoluk,
+                    )
+                    if (update == UpdateState.None) SoftButton("Güncellemeleri denetle", onCheckUpdate, Modifier.fillMaxWidth())
                 }
+                UpdateCard(update, actions.update)
             }
         }
     }

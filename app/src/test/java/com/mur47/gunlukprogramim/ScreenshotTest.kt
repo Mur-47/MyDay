@@ -29,6 +29,9 @@ import com.mur47.gunlukprogramim.core.PlanResult
 import com.mur47.gunlukprogramim.core.Status
 import com.mur47.gunlukprogramim.core.TemplateTask
 import kotlinx.coroutines.runBlocking
+import com.mur47.gunlukprogramim.core.UpdateInfo
+import com.mur47.gunlukprogramim.update.UpdateState
+import com.mur47.gunlukprogramim.update.Updater
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -53,6 +56,7 @@ class ScreenshotTest {
         app = ApplicationProvider.getApplicationContext()
         app.clock = { at(DAY, 9, 40) }
         app.seed = { DEMO_PROGRAM }
+        app.newUpdater = { Updater(app, "http://127.0.0.1:1/") } // testler internete çıkmaz
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CALENDAR)
     }
@@ -194,6 +198,13 @@ class ScreenshotTest {
         rule.onNodeWithText("Kategorileri düzenle").performClick()
         waitText("Kategori ekle")
         shot("16-kategoriler")
+    }
+
+    @Test fun `guncelle dugmesi yalnizca yeni surumde gorunur`() = launch {
+        rule.onNodeWithText("Güncelle").assertDoesNotExist()
+        app.updater.state.value = UpdateState.Available(UpdateInfo(99, "3.0", "MyDay-3.0.apk", "", listOf("Örnek yenilik")))
+        waitText("MyDay 3.0 hazır")
+        shot("18-guncelleme")
     }
 
     @Test fun `ilk acilis bos program`() {

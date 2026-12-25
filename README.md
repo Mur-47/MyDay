@@ -2,7 +2,7 @@
 
 # MyDay
 
-Gününü planla, hatırlatıcılarını kur, ne kadarını yaptığını gör. İşin, dersin, sporun, alışverişin tek yerde; tamamen çevrimdışı, ücretsiz Android uygulaması.
+Gününü planla, hatırlatıcılarını kur, ne kadarını yaptığını gör. İşin, dersin, sporun, alışverişin tek yerde; çevrimdışı çalışan, ücretsiz Android uygulaması.
 
 <p>
   <img src="docs/bugun.png" width="230" alt="Bugün ekranı">
@@ -20,19 +20,20 @@ Gününü planla, hatırlatıcılarını kur, ne kadarını yaptığını gör. 
 - **Bildirimden cevapla.** Görev bitince "Yaptın mı?" diye sorar: Yapıldı, Ertelendi, Pass.
 - **Gelişimini izle.** 12 aylık renk haritası, haftalık ve aylık yüzdeler, seri, kategoriye göre süreler.
 - **Önemli bir tarihe geri say.** Sınav, tatil, teslim tarihi.
+- **Tek dokunuşla güncelle.** Yeni sürüm çıkınca uygulamada "Güncelle" düğmesi belirir.
 - **Yedekle.** Tüm verin tek bir JSON dosyasında; istediğin zaman geri yükle.
 
 ## Kurulum
 
 Android 8.0 veya üstü gerekir.
 
-1. **[MyDay 2.0'ı indir (APK)](https://github.com/Mur-47/MyDay/raw/main/indir/MyDay.apk)** bağlantısına telefonundan dokun.
+1. **[MyDay 2.1 APK'sını indir](https://github.com/Mur-47/MyDay/raw/main/indir/MyDay-2.1.apk)** bağlantısına telefonundan dokun.
 2. Dosyaya dokun, sorulursa bu kaynaktan yüklemeye izin ver.
 3. Uygulamayı aç, bildirim ve tam zamanlı alarm izinlerini ver.
 
 ## Gizlilik
 
-Hesap yok, sunucu yok, internet izni yok: verilerin telefonundan çıkmaz. Takvim izni isteğe bağlıdır ve yalnızca okuma içindir; görevinle çakışan etkinlik varsa uyarır, takvimine asla yazmaz.
+Hesap yok, sunucu yok, verilerin telefonundan çıkmaz. İnternet yalnızca GitHub'daki yeni sürüme bakmak ve onu indirmek için kullanılır; hiçbir verin gönderilmez, uygulama internetsiz de çalışır. Takvim izni isteğe bağlıdır ve yalnızca okuma içindir; görevinle çakışan etkinlik varsa uyarır, takvimine asla yazmaz.
 
 ## Bilmen gerekenler
 

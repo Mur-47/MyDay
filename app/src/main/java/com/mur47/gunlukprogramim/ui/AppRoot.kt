@@ -5,7 +5,9 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -65,6 +67,8 @@ private fun AppContent(vm: AppViewModel, actions: PermissionActions) {
     val postpone by vm.postpone.collectAsStateWithLifecycle()
     val permissions by vm.permissions.collectAsStateWithLifecycle()
 
+    val update by vm.update.collectAsStateWithLifecycle()
+
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<TaskForm?>(null) }
@@ -122,7 +126,12 @@ private fun AppContent(vm: AppViewModel, actions: PermissionActions) {
                         date, now, tasks, events, appSettings.countdown, vm::selectDate,
                         onAdd = { editing = TaskForm.newOneOff(date, now) }, onEdit = { editing = TaskForm.of(it) }, onOpenProgram = { tab = 1 },
                         onChoose = vm::choose, onPostpone = vm::openPostpone, onClear = vm::clearChoice,
-                        permissionCard = { MissingPermission(permissions, actions) },
+                        permissionCard = {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                UpdateCard(update, actions.update)
+                                MissingPermission(permissions, actions)
+                            }
+                        },
                     )
                     1 -> ProgramScreen(program, now.dayOfWeek.value, { editing = TaskForm.of(it, date) }) { editing = TaskForm.newWeekly(it, date) }
                     2 -> PerformanceScreen(tasks.orEmpty(), now.toLocalDate())
@@ -134,6 +143,7 @@ private fun AppContent(vm: AppViewModel, actions: PermissionActions) {
             BackHandler { settings = false }
             SettingsScreen(
                 permissions, actions, appSettings, now.toLocalDate(), vm::setCountdown, vm::setDayEnd, { categoriesOpen = true },
+                update, vm::checkUpdate,
                 onBackup = { backup.launch("myday-yedek-${now.toLocalDate()}.json") },
                 onRestore = { restore.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
                 onClose = { settings = false },
