@@ -39,7 +39,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 PermissionRow("Bildirimler", "Görevden 5 dakika önce ve görev bitince haber verir.", permissions.notifications, actions.notifications)
-                PermissionRow("Tam zamanlı alarm", "Kapalıysa bildirimler birkaç dakika gecikebilir.", permissions.exactAlarms, actions.exactAlarms)
+                PermissionRow("Tam zamanlı alarm", "Kapalıysa bildirimler bir saate kadar gecikebilir.", permissions.exactAlarms, actions.exactAlarms)
                 PermissionRow(
                     "Takvim uyarısı (isteğe bağlı)",
                     "Görev saatinle çakışan etkinlik varsa uyarır. Takvimin yalnızca okunur, asla değiştirilmez.",
