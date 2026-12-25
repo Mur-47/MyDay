@@ -42,7 +42,7 @@ data class OperationDto(val id: Long, val log: OperationLog)
 @Serializable
 data class BackupDto(
     val surum: Int = 1,
-    val uygulama: String = "Günlük Programım",
+    val uygulama: String = "MyDay",
     val program: List<TemplateDto>,
     val gunler: List<String> = emptyList(),
     val gorevler: List<TaskDto> = emptyList(),
@@ -83,7 +83,7 @@ object Backup {
         val dto = try {
             json.decodeFromString<BackupDto>(text)
         } catch (e: IllegalArgumentException) {
-            throw BackupException("Bu dosya bir Günlük Programım yedeği değil.")
+            throw BackupException("Bu dosya bir MyDay yedeği değil.")
         }
         if (dto.surum != 1) throw BackupException("Yedek, uygulamanın daha yeni bir sürümüyle alınmış.")
         try {

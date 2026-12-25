@@ -84,7 +84,7 @@ fun AppRoot(vm: AppViewModel, actions: PermissionActions) {
             topBar = {
                 Row(Modifier.statusBarsPadding().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (tab == 0) "Günlük Programım" else TABS[tab].first, Modifier.weight(1f),
+                        if (tab == 0) "MyDay" else TABS[tab].first, Modifier.weight(1f),
                         style = if (tab == 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                         color = if (tab == 0) YaziSoluk else Yazi,
                     )
@@ -124,7 +124,7 @@ fun AppRoot(vm: AppViewModel, actions: PermissionActions) {
             BackHandler { settings = false }
             SettingsScreen(
                 permissions, actions,
-                onBackup = { backup.launch("gunluk-programim-${now.toLocalDate()}.json") },
+                onBackup = { backup.launch("myday-yedek-${now.toLocalDate()}.json") },
                 onRestore = { restore.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
                 onClose = { settings = false },
             )

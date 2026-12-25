@@ -6,7 +6,7 @@
     </style>
     <style name="Theme.Acilis" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/zemin</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_neon</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_logo</item>
         <item name="postSplashScreenTheme">@style/Theme.Uygulama</item>
     </style>
 </resources>

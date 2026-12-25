@@ -1,4 +1,6 @@
-# Günlük Programım
+<img src="docs/simge.png" width="96" alt="MyDay logosu">
+
+# MyDay
 
 Haftalık programını günlük görevlere çeviren, erteleyince günün kalanını senin yerine kaydıran, tamamen çevrimdışı Android uygulaması.
 

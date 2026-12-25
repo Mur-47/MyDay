@@ -55,7 +55,7 @@ fun SettingsScreen(
                     SoftButton("Yedekten geri yükle", onRestore, Modifier.fillMaxWidth())
                 }
                 Panel {
-                    Text("Günlük Programım ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+                    Text("MyDay ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                     Text("Geliştiren: Murat (Mur-47)", style = MaterialTheme.typography.bodyMedium, color = YaziSoluk)
                     Text("Çevrimdışı çalışır, verilerin telefonunda kalır.", style = MaterialTheme.typography.bodyMedium, color = YaziSoluk)
                 }

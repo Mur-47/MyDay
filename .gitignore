@@ -16,4 +16,4 @@ captures/
 *.aab
 *.idsig
 # Uygulamadan alınan yedekler
-gunluk-programim-*.json
+myday-yedek-*.json

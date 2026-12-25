@@ -1,6 +1,8 @@
 package com.mur47.gunlukprogramim
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -22,6 +24,7 @@ import com.mur47.gunlukprogramim.core.Status
 import com.mur47.gunlukprogramim.core.TaskType
 import com.mur47.gunlukprogramim.core.TemplateTask
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +34,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlarmManager
+import java.io.File
 
 /** Uygulamayı açıp gezer; görüntüler build/ekranlar altına yazılır. */
 @RunWith(RobolectricTestRunner::class)
@@ -167,4 +171,12 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.3f)
     fun `kucuk ekran buyuk yazi`() = launch { shot("13-kucuk-ekran") }
+
+    @Test fun `uygulama simgesi ve adi`() {
+        assertEquals("MyDay", app.packageManager.getApplicationLabel(app.applicationInfo).toString())
+        val bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+        app.getDrawable(R.mipmap.ic_launcher)!!.apply { setBounds(0, 0, 512, 512) }.draw(Canvas(bitmap))
+        File("build/ekranlar").mkdirs()
+        File("build/ekranlar/simge.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

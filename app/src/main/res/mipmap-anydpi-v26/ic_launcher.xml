@@ -1,5 +1,5 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/zemin" />
-    <foreground android:drawable="@drawable/ic_neon" />
-    <monochrome android:drawable="@drawable/ic_neon_tek_renk" />
+    <background android:drawable="@drawable/ic_logo_zemin" />
+    <foreground android:drawable="@drawable/ic_logo" />
+    <monochrome android:drawable="@drawable/ic_logo_tek_renk" />
 </adaptive-icon>
