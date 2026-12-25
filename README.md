@@ -26,7 +26,7 @@ Gününü planla, hatırlatıcılarını kur, ne kadarını yaptığını gör. 
 
 Android 8.0 veya üstü gerekir.
 
-1. [Releases](https://github.com/Mur-47/MyDay/releases) sayfasından son `MyDay-….apk` dosyasını telefonuna indir. Henüz sürüm yoksa aşağıdaki adımlarla kendin derleyebilirsin.
+1. **[MyDay 2.0'ı indir (APK)](https://github.com/Mur-47/MyDay/raw/main/indir/MyDay.apk)** bağlantısına telefonundan dokun.
 2. Dosyaya dokun, sorulursa bu kaynaktan yüklemeye izin ver.
 3. Uygulamayı aç, bildirim ve tam zamanlı alarm izinlerini ver.
 
