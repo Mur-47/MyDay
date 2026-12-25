@@ -1,0 +1,19 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+# Kişisel program: asla depoya girmez
+/ozel/
+# İmza anahtarı ve şifreleri: asla depoya girmez
+/keystore.properties
+*.jks
+*.keystore
+# Kurulum dosyaları (kişisel programı içerebilir)
+*.apk
+*.aab
+*.idsig
+# Uygulamadan alınan yedekler
+gunluk-programim-*.json
