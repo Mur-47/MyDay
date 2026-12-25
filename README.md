@@ -2,52 +2,55 @@
 
 # MyDay
 
-Haftalık programını günlük görevlere çeviren, erteleyince günün kalanını senin yerine kaydıran, tamamen çevrimdışı Android uygulaması.
-
-**Geliştiren: Murat ([@Mur-47](https://github.com/Mur-47))**
+Gününü planla, hatırlatıcılarını kur, ne kadarını yaptığını gör. İşin, dersin, sporun, alışverişin tek yerde; tamamen çevrimdışı, ücretsiz Android uygulaması.
 
 <p>
-  <img src="docs/bugun.png" width="240" alt="Bugün ekranı">
-  <img src="docs/ertele.png" width="240" alt="Erteleme önizlemesi">
-  <img src="docs/performans.png" width="240" alt="Performans haritası">
+  <img src="docs/bugun.png" width="230" alt="Bugün ekranı">
+  <img src="docs/yeni-gorev.png" width="230" alt="Görev ekleme">
+  <img src="docs/ertele.png" width="230" alt="Erteleme önizlemesi">
+  <img src="docs/performans.png" width="230" alt="Performans haritası">
 </p>
 
-Görüntülerdeki görevler örnektir.
+## Neler yapabilirsin?
 
-## Özellikler
+- **Haftalık program kur.** Mesai, ders, spor gibi tekrar eden işleri bir kez ekle, istediğin günlere uygula. Günlük görev sınırı yok.
+- **Tek seferlik görev ve hatırlatıcı ekle.** "Pazara git, 10:00" ya da "Faturayı öde, 18:30". Ne kadar önce haber vereceğini sen seç.
+- **Kendi kategorilerini oluştur.** Adını ve neon rengini sen belirle.
+- **Erteleyince planın kendini düzeltsin.** Sonraki görevler kayar, saati sabit olanlar (mesai gibi) yerinde kalır. Onaydan önce eski ve yeni saatleri görürsün, tek dokunuşla geri alırsın.
+- **Bildirimden cevapla.** Görev bitince "Yaptın mı?" diye sorar: Yapıldı, Ertelendi, Pass.
+- **Gelişimini izle.** 12 aylık renk haritası, haftalık ve aylık yüzdeler, seri, kategoriye göre süreler.
+- **Önemli bir tarihe geri say.** Sınav, tatil, teslim tarihi.
+- **Yedekle.** Tüm verin tek bir JSON dosyasında; istediğin zaman geri yükle.
 
-- **Bugün:** ilerleme halkası, büyük görev kartları; Yapıldı, Ertelendi, Pass. Her seçim geri alınabilir.
-- **Erteleme:** aynı günde sonraki görevler aynı süre kadar kayar; başka günde çakışanlar 5 dakika arayla ilerler. 23:00'ü aşan görev için yeni saat sorulur. Onaydan önce eski ve yeni saatler gösterilir, hepsi tek dokunuşla geri alınır.
-- **Program:** her hafta tekrar eden, günde en fazla 2 görevlik program.
-- **Bildirimler:** görevden 5 dakika önce hatırlatma, bitince "Yaptın mı?" sorusu.
-- **Performans:** 12 aylık renk haritası, tamamlama yüzdeleri, seri, türe göre süreler.
-- **Yedek:** tek JSON dosyasına yedekleme ve geri yükleme.
+## Kurulum
+
+Android 8.0 veya üstü gerekir.
+
+1. [Releases](https://github.com/Mur-47/MyDay/releases) sayfasından son `MyDay-….apk` dosyasını telefonuna indir. Henüz sürüm yoksa aşağıdaki adımlarla kendin derleyebilirsin.
+2. Dosyaya dokun, sorulursa bu kaynaktan yüklemeye izin ver.
+3. Uygulamayı aç, bildirim ve tam zamanlı alarm izinlerini ver.
 
 ## Gizlilik
 
-Hesap, sunucu ve internet izni yoktur. Takvim izni isteğe bağlıdır ve yalnızca okuma içindir; uygulama takvime yazamaz.
+Hesap yok, sunucu yok, internet izni yok: verilerin telefonundan çıkmaz. Takvim izni isteğe bağlıdır ve yalnızca okuma içindir; görevinle çakışan etkinlik varsa uyarır, takvimine asla yazmaz.
 
-## Derleme
+## Bilmen gerekenler
 
-JDK 17 veya üstü ve Android SDK 36 gerekir. SDK yolunu `local.properties` dosyasına yaz (`sdk.dir=...`) ya da projeyi Android Studio ile aç.
+- Arayüz Türkçedir, saatler Türkiye saatine göredir.
+- Gece yarısını aşan bir işi iki ayrı görev olarak ekle.
+
+## Geliştirme
+
+Kotlin, Jetpack Compose, Room, AlarmManager. JDK 17+ ve Android SDK 36 gerekir. Projeyi Android Studio ile aç ya da SDK yolunu `local.properties` dosyasına yaz (`sdk.dir=...`).
 
 ```bash
 ./gradlew :core:test :app:testDebugUnitTest   # testler
-./gradlew :app:assembleDebug                  # deneme APK'sı
-./gradlew :app:assembleRelease                # keystore.properties varsa imzalı APK
+./gradlew :app:assembleDebug                  # APK
 ```
 
-`keystore.properties`: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
+- `core`: erteleme, kaydırma, geri alma, istatistik ve alarm planı (saf Kotlin)
+- `app`: arayüz, veritabanı, bildirimler
 
-Uygulama boş programla başlar. Kendi başlangıç programınla derlemek için `ozel/baslangic_programi.json` oluştur (`ozel/` klasörü git'e girmez):
+---
 
-```json
-{"program": [{"gun": 1, "tur": "DGS", "ad": "Konu tekrarı", "baslangic": "09:00", "bitis": "10:30"}]}
-```
-
-`gun`: 1 pazartesi … 7 pazar. `tur`: `DGS`, `INGILIZCE`, `PROJE`, `GITAR`.
-
-## Yapı
-
-- `core`: erteleme, kaydırma, geri alma, istatistik ve alarm planı (saf Kotlin, birim testli)
-- `app`: Jetpack Compose arayüzü, Room, AlarmManager
+Geliştiren: [Mur-47](https://github.com/Mur-47)

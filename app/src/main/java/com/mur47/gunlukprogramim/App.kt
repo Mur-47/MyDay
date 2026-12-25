@@ -9,6 +9,7 @@ import com.mur47.gunlukprogramim.core.nowIstanbul
 import com.mur47.gunlukprogramim.core.toMin
 import com.mur47.gunlukprogramim.data.AppDatabase
 import com.mur47.gunlukprogramim.data.CalendarReader
+import com.mur47.gunlukprogramim.data.MIGRATION_1_2
 import com.mur47.gunlukprogramim.data.Repository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,7 @@ class App : Application() {
     val scheduler by lazy { Scheduler(this) }
     val repository by lazy {
         Repository(
-            db = Room.databaseBuilder(this, AppDatabase::class.java, "program.db").build(),
+            db = Room.databaseBuilder(this, AppDatabase::class.java, "program.db").addMigrations(MIGRATION_1_2).build(),
             seed = { seed() },
             now = { clock() },
             onChanged = ::syncAlarms,
@@ -48,7 +49,7 @@ class App : Application() {
         notifier.removeStale(tasks)
     }
 
-    /** Kişisel başlangıç programı yalnızca yerelde derlenen APK'da bulunur; yoksa program boş başlar. */
+    /** Yerelde isteğe bağlı eklenen başlangıç programı; yoksa program boş başlar. */
     private fun readSeed(): String? = try {
         assets.open("baslangic_programi.json").bufferedReader().use { it.readText() }
     } catch (e: FileNotFoundException) {

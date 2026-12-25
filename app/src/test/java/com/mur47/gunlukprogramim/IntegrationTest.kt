@@ -12,6 +12,14 @@ import com.mur47.gunlukprogramim.alarm.AlarmReceiver
 import com.mur47.gunlukprogramim.alarm.Scheduler
 import com.mur47.gunlukprogramim.alarm.SystemReceiver
 import com.mur47.gunlukprogramim.core.AlarmKind
+import com.mur47.gunlukprogramim.core.TemplateTask
+import com.mur47.gunlukprogramim.core.PALETTE
+import com.mur47.gunlukprogramim.core.NO_REMINDER
+import com.mur47.gunlukprogramim.core.DAY_MIN
+import com.mur47.gunlukprogramim.core.Countdown
+import com.mur47.gunlukprogramim.core.Category
+import com.mur47.gunlukprogramim.core.Backup
+import com.mur47.gunlukprogramim.core.AppSettings
 import com.mur47.gunlukprogramim.core.BackupException
 import com.mur47.gunlukprogramim.core.DayTask
 import com.mur47.gunlukprogramim.core.MoveRequest
@@ -19,6 +27,7 @@ import com.mur47.gunlukprogramim.core.PlanResult
 import com.mur47.gunlukprogramim.core.Status
 import com.mur47.gunlukprogramim.core.epochMinute
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -108,7 +117,7 @@ class IntegrationTest {
         val (a, _) = day()
         postpone(a, MoveRequest(a.id, next, 540))
         val pending = day(next)
-        assertEquals(3, pending.size) // 2 sınırına takılmaz
+        assertEquals(3, pending.size) 
         assertEquals(listOf(540, 635, 730), pending.map { it.startMin }.sorted())
         assertEquals(template, app.repository.exportJson().substringBefore("\"gunler\""))
         assertEquals(listOf(540, 660), day(next.plusDays(7)).map { it.startMin })
@@ -179,15 +188,67 @@ class IntegrationTest {
     }
 
     @Test fun `program degisince gelecek degisir, yapilan ve gecmis degismez`() = runBlocking {
-        val template = com.mur47.gunlukprogramim.core.Backup.decode(app.repository.exportJson()).program[0]
+        val template = Backup.decode(app.repository.exportJson()).program[0]
         app.repository.setStatus(day()[0].id, Status.YAPILDI)
-        val t = com.mur47.gunlukprogramim.core.TemplateTask(
-            template.id, 1, com.mur47.gunlukprogramim.core.TaskType.DGS, "Yeni ad", 480, 520,
-        )
-        assertNull(app.repository.saveProgram(t))
-        assertEquals("Örnek konu tekrarı", day()[0].title)
-        assertEquals("Yeni ad", day(DAY.plusDays(7))[0].title)
-        assertNotNull(app.repository.saveProgram(t.copy(id = 0, startMin = 1000, endMin = 1010))) // 3. görev
+        val t = TemplateTask(template.id, 1, "IS", "Yeni ad", 480, 520, fixed = true)
+        assertNull(app.repository.saveProgram(listOf(t)))
+        assertEquals("Proje çalışması", day()[0].title)
+        assertEquals("Yeni ad" to true, day(DAY.plusDays(7))[0].let { it.title to it.fixed })
+    }
+
+    @Test fun `bir gune istenen kadar gorev, birden fazla gune tek seferde eklenir`() = runBlocking {
+        val new = (1..5).flatMap { d -> (0..3).map { TemplateTask(0, d, "EV", "Ek $it", 800 + it * 60, 850 + it * 60) } }
+        assertNull(app.repository.saveProgram(new))
+        assertEquals(6, day().size)
+        assertEquals(6, day(DAY.plusDays(4)).size)
+        assertEquals(2, day(DAY.plusDays(5)).size)
+    }
+
+    @Test fun `tek seferlik gorev ve hatirlatici eklenir, duzenlenir, silinir, program degisince kalir`() = runBlocking {
+        val later = DAY.plusDays(30)
+        assertNull(app.repository.saveOneOff(DayTask(0, later, 600, 0, "EV", " Faturayı öde ", remindBefore = 30)))
+        val saved = day(later).single { it.isOneOff }
+        assertEquals("Faturayı öde", saved.title)
+        assertNull(app.repository.saveOneOff(saved.copy(date = DAY, startMin = 700)))
+        assertEquals(listOf(epochMinute(DAY, 670), epochMinute(DAY, 700)), alarms(saved.id))
+        app.repository.deleteProgram(Backup.decode(app.repository.exportJson()).program[0].id)
+        assertEquals(2, day().size)
+        assertNotNull(app.repository.saveOneOff(saved.copy(id = 0, date = DAY.minusDays(1))))
+        app.repository.deleteOneOff(saved.id)
+        assertTrue(alarms(saved.id).isEmpty() && day().none { it.isOneOff })
+    }
+
+    @Test fun `hatirlaticinin bildirimi gorev adiyla gelir`() = runBlocking {
+        app.repository.saveOneOff(DayTask(0, DAY, 600, 0, "EV", "Su iç", remindBefore = NO_REMINDER))
+        val task = day().single { it.isOneOff }
+        assertEquals(listOf(epochMinute(DAY, 600)), alarms(task.id))
+        app.clock = { at(DAY, 10) }
+        fire(task, AlarmKind.BITIS, task.endEpochMin)
+        until("bildirim") { notifications.activeNotifications.singleOrNull()?.notification?.extras?.getString("android.title") == "Su iç" }
+        assertEquals(3, notifications.activeNotifications.single().notification.actions.size)
+    }
+
+    @Test fun `kategori eklenir, kullanilan silinemez, gecmiste kullanilan gizlenir`() = runBlocking {
+        val repo = app.repository
+        assertNull(repo.saveCategory(Category("", "Mesai", PALETTE[5])))
+        assertNotNull(repo.saveCategory(Category("", "mesai", PALETTE[6])))
+        val mesai = repo.categories.first().single { it.name == "Mesai" }
+        assertNotNull(repo.deleteCategory("IS")) // programda var
+        repo.saveOneOff(DayTask(0, DAY, 800, 30, mesai.key, "x"))
+        assertNull(repo.deleteCategory(mesai.key))
+        assertTrue(repo.category(mesai.key)!!.archived)
+        assertNull(repo.deleteCategory("SPOR")) // hiç kullanılmadı
+        assertNull(repo.category("SPOR"))
+    }
+
+    @Test fun `ayarlar yedekle tasinir`() = runBlocking {
+        app.repository.setCountdown(Countdown("Düğün", DAY.plusDays(9)))
+        app.repository.setDayEnd(DAY_MIN)
+        val json = app.repository.exportJson()
+        app.repository.setCountdown(null)
+        assertNull(app.repository.settings.first().countdown)
+        app.repository.importJson(json)
+        assertEquals(AppSettings(Countdown("Düğün", DAY.plusDays(9)), DAY_MIN), app.repository.settings.first())
     }
 
     @Test fun `uygulama gunlerce acilmasa da gecmis gunler olusur`() = runBlocking {

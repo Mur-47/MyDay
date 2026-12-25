@@ -12,12 +12,12 @@ class PlannerTest {
     private val third = day.plusDays(2)
 
     private fun t(id: Long, date: LocalDate, start: String, dur: Int, status: Status = Status.BEKLIYOR, carried: Boolean = false) =
-        DayTask(id, date, m(start), dur, TaskType.PROJE, "Görev $id", status, templateId = id, carried = carried)
+        DayTask(id, date, m(start), dur, "IS", "Görev $id", status, templateId = id, carried = carried)
 
     private fun m(s: String) = s.split(":").let { it[0].toInt() * 60 + it[1].toInt() }
 
-    private fun plan(all: List<DayTask>, vararg req: MoveRequest, now: String = "08:00"): PlanResult =
-        PostponePlanner(day.atStartOfDay().plusMinutes(m(now).toLong())) { d -> all.filter { it.date == d } }
+    private fun plan(all: List<DayTask>, vararg req: MoveRequest, now: String = "08:00", dayEnd: Int = DEFAULT_DAY_END_MIN): PlanResult =
+        PostponePlanner(day.atStartOfDay().plusMinutes(m(now).toLong()), dayEnd) { d -> all.filter { it.date == d } }
             .plan(all.first { it.id == req[0].taskId }, req.toList())
 
     private fun req(id: Long, date: LocalDate, start: String) = MoveRequest(id, date, m(start))
@@ -171,6 +171,44 @@ class PlannerTest {
         assertEquals(next to "11:05", r.at(4))
     }
 
+    // --- Sabit saatli görevler ve hatırlatıcılar ---
+
+    private fun fixed(id: Long, date: LocalDate, start: String, dur: Int) = t(id, date, start, dur).copy(fixed = true)
+
+    @Test fun `sabit saatli gorev kaymaz, kayanlar ardina gecer`() {
+        val all = listOf(t(1, day, "09:00", 60), t(2, day, "11:00", 60), fixed(3, day, "13:00", 240), t(4, day, "17:30", 30))
+        val r = plan(all, req(1, day, "10:30")) // 90 dk; 2 → 12:30 mesaiye çarpar
+        assertTrue(r is PlanResult.Ready)
+        assertEquals(null, r.at(3))
+        assertEquals(day to "17:05", r.at(2))
+        assertEquals(day to "19:00", r.at(4)) // kendi kaymasıyla zaten uygun
+    }
+
+    @Test fun `sabitin ardina atlayan gorevin ustune binilmez`() {
+        val all = listOf(t(1, day, "09:00", 60), t(2, day, "11:00", 90), fixed(3, day, "13:00", 240), t(4, day, "17:10", 30))
+        val r = plan(all, req(1, day, "10:00"))
+        assertEquals(day to "17:05", r.at(2)) // 12:00–13:30 çakışırdı
+        assertEquals(day to "18:40", r.at(4)) // 18:10 yerine, 18:35 + 5
+    }
+
+    @Test fun `baska gunde de sabitin etrafindan gecilir, ustune konamaz`() {
+        val all = listOf(t(1, day, "09:00", 60), t(2, next, "10:00", 60), fixed(3, next, "11:30", 60))
+        assertEquals(next to "12:35", plan(all, req(1, next, "10:00")).at(2))
+        assertEquals(0, (plan(all, req(1, next, "12:00")) as PlanResult.Invalid).requestIndex)
+    }
+
+    @Test fun `hatirlatici kaymaz ve kimseyi kaydirmaz`() {
+        val all = listOf(t(1, day, "09:00", 60), t(2, day, "10:30", 0), t(3, day, "11:00", 60))
+        assertEquals(setOf(1L, 3L), plan(all, req(1, day, "09:30")).moves.map { it.task.id }.toSet())
+        assertEquals(listOf(2L), plan(all, req(2, day, "11:15")).moves.map { it.task.id })
+    }
+
+    @Test fun `gun sonu ayarlanabilir`() {
+        val all = listOf(t(1, day, "18:00", 60))
+        assertTrue(plan(all, req(1, day, "20:30"), dayEnd = 21 * 60) is PlanResult.Invalid)
+        assertTrue(plan(all, req(1, day, "23:00"), dayEnd = DAY_MIN) is PlanResult.Ready)
+    }
+
     // --- Geçersiz istekler ---
 
     @Test fun `gecmis saat ve eski saatten onceki saat secilemez`() {
@@ -192,9 +230,9 @@ class PlannerTest {
                     while (size < 4) {
                         val start = cursor + rnd.nextInt(120)
                         val dur = 15 + rnd.nextInt(150)
-                        if (start + dur > DAY_LIMIT_MIN) break
+                        if (start + dur > DEFAULT_DAY_END_MIN) break
                         val done = rnd.nextInt(5) == 0
-                        add(DayTask(id++, d, start, dur, TaskType.DGS, "x", if (done) Status.YAPILDI else Status.BEKLIYOR))
+                        add(DayTask(id++, d, start, dur, "IS", "x", if (done) Status.YAPILDI else Status.BEKLIYOR, fixed = rnd.nextInt(5) == 0))
                         cursor = start + dur
                     }
                 }
@@ -205,19 +243,20 @@ class PlannerTest {
             while (true) {
                 result = PostponePlanner(day.atStartOfDay()) { d -> all.filter { it.date == d } }.plan(first, requests)
                 val r = result as? PlanResult.NeedsNewTime ?: break
+                if (requests.size > 20) break
                 requests += MoveRequest(r.task.id, day.plusDays(rnd.nextInt(6).toLong()), 480 + rnd.nextInt(700))
             }
             if (result !is PlanResult.Ready) return@repeat
             ready++
             val moved = result.moves.associateBy { it.task.id }
-            assertTrue(result.moves.none { it.task.status == Status.YAPILDI })
+            assertTrue(result.moves.none { it.task.status == Status.YAPILDI || (it.task.fixed && it.task.id != first.id) })
             val finalDays = all.filter { it.status == Status.BEKLIYOR }.map { t ->
                 val mv = moved[t.id]
                 Triple(mv?.newDate ?: t.date, mv?.newStart ?: t.startMin, t.durationMin)
             }.groupBy { it.first }
             finalDays.values.forEach { list ->
                 val s = list.sortedBy { it.second }
-                assertTrue(s.all { it.second + it.third <= DAY_LIMIT_MIN })
+                assertTrue(s.all { it.second + it.third <= DEFAULT_DAY_END_MIN })
                 s.zipWithNext { a, b -> assertTrue("$a $b", a.second + a.third <= b.second) }
             }
         }

@@ -9,28 +9,58 @@ import java.time.temporal.ChronoUnit
 
 val ISTANBUL: ZoneId = ZoneId.of("Europe/Istanbul")
 
-/** Hiçbir görev bu saati aşamaz (23:00). */
-const val DAY_LIMIT_MIN = 23 * 60
-const val GAP_MIN = 5
-const val MAX_TASKS_PER_DAY = 2
-val DGS_DATE: LocalDate = LocalDate.of(2027, 7, 18)
+const val DAY_MIN = 24 * 60
 
-enum class TaskType(val label: String) {
-    DGS("DGS"), INGILIZCE("İngilizce"), PROJE("Proje"), GITAR("Gitar")
-}
+/** Kaydırmada varsayılan gün sonu (23:00); ayarlardan değiştirilebilir. */
+const val DEFAULT_DAY_END_MIN = 23 * 60
+const val GAP_MIN = 5
+const val DEFAULT_REMIND_MIN = 5
+
+/** Hatırlatma istenmiyor. */
+const val NO_REMINDER = -1
+
+/** Kullanıcının tanımladığı görev kategorisi. [color]: 0xAARRGGBB. */
+data class Category(val key: String, val name: String, val color: Long, val archived: Boolean = false)
+
+data class Countdown(val name: String, val date: LocalDate)
+
+data class AppSettings(val countdown: Countdown? = null, val dayEndMin: Int = DEFAULT_DAY_END_MIN)
+
+/** Kategoriler için neon renkler. Yeşil ve kırmızı, görev durumlarına ayrılmıştır. */
+val PALETTE = listOf(
+    0xFF00E5FF, 0xFFB388FF, 0xFFFF9100, 0xFFFF4FD8, 0xFFFFE03D,
+    0xFF4D8DFF, 0xFF1DE9B6, 0xFFFFAB91, 0xFF8C9EFF, 0xFFC6FF00,
+)
+
+val DEFAULT_CATEGORIES = listOf(
+    Category("IS", "İş", PALETTE[0]), Category("DERS", "Ders", PALETTE[1]), Category("SPOR", "Spor", PALETTE[2]),
+    Category("EV", "Ev", PALETTE[4]), Category("KISISEL", "Kişisel", PALETTE[3]),
+)
+
+/** 1.x sürümlerindeki sabit türler; eski veri ve yedekler için. */
+val LEGACY_CATEGORIES = listOf(
+    Category("DGS", "DGS", PALETTE[0]), Category("INGILIZCE", "İngilizce", PALETTE[1]),
+    Category("PROJE", "Proje", PALETTE[2]), Category("GITAR", "Gitar", PALETTE[3]),
+)
+val LEGACY_COUNTDOWN = Countdown("DGS", LocalDate.of(2027, 7, 18))
 
 enum class Status(val label: String) {
     BEKLIYOR("Bekliyor"), YAPILDI("Yapıldı"), ERTELENDI("Ertelendi"), PASS("Pass")
 }
 
-/** Haftalık ana programdaki görev. [dayOfWeek]: 1 = pazartesi … 7 = pazar. */
+/**
+ * Haftalık ana programdaki görev. [dayOfWeek]: 1 = pazartesi … 7 = pazar.
+ * Bitişi başlangıcına eşitse süresiz hatırlatıcıdır.
+ */
 data class TemplateTask(
     val id: Long,
     val dayOfWeek: Int,
-    val type: TaskType,
+    val type: String,
     val title: String,
     val startMin: Int,
     val endMin: Int,
+    val remindBefore: Int = DEFAULT_REMIND_MIN,
+    val fixed: Boolean = false,
 )
 
 /**
@@ -42,7 +72,7 @@ data class DayTask(
     val date: LocalDate,
     val startMin: Int,
     val durationMin: Int,
-    val type: TaskType,
+    val type: String,
     val title: String,
     val status: Status = Status.BEKLIYOR,
     val templateId: Long? = null,
@@ -53,7 +83,16 @@ data class DayTask(
     /** Hatırlatması/sorusu gönderilmiş başlangıç ve bitiş anları (epoch dakika). */
     val remindedFor: Long? = null,
     val askedFor: Long? = null,
+    /** Kaç dakika önce hatırlatılacağı; [NO_REMINDER] ise hatırlatılmaz. */
+    val remindBefore: Int = DEFAULT_REMIND_MIN,
+    /** Saati sabit (ör. mesai): başka görev ertelenince kendiliğinden kaymaz. */
+    val fixed: Boolean = false,
 ) {
+    /** Süresiz hatırlatıcı. */
+    val isReminder: Boolean get() = durationMin == 0
+
+    /** Haftalık programdan gelmeyen, elle eklenmiş görev. */
+    val isOneOff: Boolean get() = templateId == null && !carried
     val endMin: Int get() = startMin + durationMin
     val startEpochMin: Long get() = epochMinute(date, startMin)
     val endEpochMin: Long get() = epochMinute(date, endMin)
@@ -72,7 +111,7 @@ fun formatMin(min: Int): String {
 }
 
 fun formatRange(startMin: Int, durationMin: Int) =
-    "${formatMin(startMin)}–${formatMin(startMin + durationMin)}"
+    if (durationMin == 0) formatMin(startMin) else "${formatMin(startMin)}–${formatMin(startMin + durationMin)}"
 
 fun formatDuration(min: Int): String = when {
     min < 60 -> "$min dk"
@@ -80,4 +119,4 @@ fun formatDuration(min: Int): String = when {
     else -> "${min / 60} sa ${min % 60} dk"
 }
 
-fun daysToDgs(today: LocalDate): Long = ChronoUnit.DAYS.between(today, DGS_DATE)
+fun daysUntil(today: LocalDate, date: LocalDate): Long = ChronoUnit.DAYS.between(today, date)

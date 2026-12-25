@@ -11,6 +11,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -18,10 +23,10 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.mur47.gunlukprogramim.core.Backup
+import com.mur47.gunlukprogramim.core.DayTask
 import com.mur47.gunlukprogramim.core.MoveRequest
 import com.mur47.gunlukprogramim.core.PlanResult
 import com.mur47.gunlukprogramim.core.Status
-import com.mur47.gunlukprogramim.core.TaskType
 import com.mur47.gunlukprogramim.core.TemplateTask
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -65,7 +70,7 @@ class ScreenshotTest {
     }
 
     private fun launch(block: () -> Unit) {
-        ActivityScenario.launch(MainActivity::class.java).use { _ -> waitText("Örnek konu tekrarı"); block() }
+        ActivityScenario.launch(MainActivity::class.java).use { _ -> waitText("Proje çalışması"); block() }
     }
 
     @Test fun `bugun, erteleme ve geri alma`() = launch {
@@ -97,12 +102,13 @@ class ScreenshotTest {
         launch {
             runBlocking {
                 val (first, second) = Backup.decode(app.repository.exportJson()).program
-                app.repository.saveProgram(TemplateTask(second.id, 1, TaskType.GITAR, second.ad, 1305, 1365))
-                app.repository.saveProgram(TemplateTask(first.id, 1, TaskType.DGS, first.ad, 1200, 1270))
+                app.repository.saveProgram(
+                    listOf(TemplateTask(second.id, 1, "EV", second.ad, 1305, 1365), TemplateTask(first.id, 1, "IS", first.ad, 1200, 1270)),
+                )
             }
             waitText("20:00")
             rule.onAllNodesWithText("Ertelendi")[0].performClick()
-            waitText("Bu görev 23:00'ü aşıyor")
+            waitText("Bu görev gün sonunu (23:00) aşıyor")
             rule.onNodeWithText("Onayla").assertIsNotEnabled()
             shot("5-23-asimi")
             rule.onAllNodesWithText("Yarın aynı saat")[1].performScrollTo().performClick()
@@ -114,7 +120,7 @@ class ScreenshotTest {
         rule.onNodeWithText("Program").performClick()
         waitText("Pazartesi")
         shot("6-program")
-        rule.onAllNodesWithText("Örnek konu tekrarı")[0].performClick()
+        rule.onAllNodesWithText("Proje çalışması")[0].performClick()
         waitText("Görevi düzenle")
         shot("7-duzenle")
         rule.onNodeWithText("Başlangıç", substring = true).performScrollTo().performClick()
@@ -166,6 +172,36 @@ class ScreenshotTest {
         rule.onAllNodesWithText("Bugün").let { it[it.fetchSemanticsNodes().lastIndex] }.performClick()
         waitText("Tamam")
         shot("12-tarih")
+    }
+
+    @Test fun `yogun gun, yeni gorev ve kategoriler`() = launch {
+        runBlocking {
+            app.repository.saveProgram((1..5).map { TemplateTask(0, it, "IS", "Mesai", 780, 1080, fixed = true) })
+            app.repository.saveOneOff(DayTask(0, DAY, 1110, 0, "EV", "Faturayı öde"))
+        }
+        waitText("Sabit saat")
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Görev veya hatırlatıcı ekle"))
+        shot("14-yogun-gun")
+        rule.onNodeWithText("Görev veya hatırlatıcı ekle").performClick()
+        waitText("Bir kez")
+        shot("15-yeni-gorev")
+        rule.onNodeWithText("Görev adı").performTextInput("Pazara git")
+        rule.onNode(hasText("Hatırlatıcı") and hasClickAction()).performClick()
+        rule.onNodeWithText("Kaydet").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Kaydet").fetchSemanticsNodes().isEmpty() }
+        waitText("Pazara git")
+        rule.onNodeWithContentDescription("Ayarlar").performClick()
+        rule.onNodeWithText("Kategorileri düzenle").performClick()
+        waitText("Kategori ekle")
+        shot("16-kategoriler")
+    }
+
+    @Test fun `ilk acilis bos program`() {
+        app.seed = { null }
+        ActivityScenario.launch(MainActivity::class.java).use { _ ->
+            waitText("Haftalık programı kur")
+            shot("17-ilk-acilis")
+        }
     }
 
     @Test

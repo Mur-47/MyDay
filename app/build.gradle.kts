@@ -19,12 +19,12 @@ android {
         applicationId = "com.mur47.gunlukprogramim"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "2.0"
     }
 
-    // ozel/baslangic_programi.json varsa APK'ya eklenir; klasör .gitignore'dadır.
-    sourceSets["main"].assets.srcDir(rootProject.file("ozel"))
+    // İsteğe bağlı yerel başlangıç programı (ozel/ git dışındadır). -Pgenel ile dahil edilmez.
+    if (!project.hasProperty("genel")) sourceSets["main"].assets.srcDir(rootProject.file("ozel"))
 
     signingConfigs {
         if (signingFile.exists()) create("release") {

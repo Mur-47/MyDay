@@ -47,7 +47,6 @@ import com.mur47.gunlukprogramim.core.DayLevel
 import com.mur47.gunlukprogramim.core.DayTask
 import com.mur47.gunlukprogramim.core.Stats
 import com.mur47.gunlukprogramim.core.Status
-import com.mur47.gunlukprogramim.core.TaskType
 import com.mur47.gunlukprogramim.core.formatDuration
 import com.mur47.gunlukprogramim.core.formatMin
 import com.mur47.gunlukprogramim.core.formatRange
@@ -105,16 +104,16 @@ fun PerformanceScreen(tasks: List<DayTask>, today: LocalDate, initialDay: LocalD
             }
         }
         Panel {
-            Text("Türe göre çalışma süresi", style = MaterialTheme.typography.titleMedium)
-            val max = selected.minutesByType.values.max().coerceAtLeast(1)
-            TaskType.entries.forEach { type ->
-                val minutes = selected.minutesByType.getValue(type)
+            Text("Kategoriye göre süre", style = MaterialTheme.typography.titleMedium)
+            val max = (selected.minutesByType.values.maxOrNull() ?: 0).coerceAtLeast(1)
+            LocalCategories.current.filter { !it.archived || it.key in selected.minutesByType }.forEach { type ->
+                val minutes = selected.minutesByType[type.key] ?: 0
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row {
-                        Text(type.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(type.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Text(if (minutes == 0) "–" else formatDuration(minutes), style = MaterialTheme.typography.titleMedium)
                     }
-                    Bar(minutes.toFloat() / max, type.color)
+                    Bar(minutes.toFloat() / max, type.tint)
                 }
             }
             Text("Yalnızca Yapıldı seçilen görevler.", style = MaterialTheme.typography.bodyMedium, color = YaziSoluk)
@@ -223,7 +222,7 @@ fun DayDetail(day: LocalDate, tasks: List<DayTask>, today: LocalDate) = Column(
     }
     tasks.forEach { task ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.padding(top = 7.dp).size(10.dp).background(task.type.color, RoundedCornerShape(5.dp)))
+            Box(Modifier.padding(top = 7.dp).size(10.dp).background(categoryOf(task.type).tint, RoundedCornerShape(5.dp)))
             Column(Modifier.weight(1f)) {
                 Text(task.title, style = MaterialTheme.typography.bodyLarge)
                 Text(formatRange(task.startMin, task.durationMin), style = MaterialTheme.typography.bodyMedium, color = YaziSoluk)

@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,7 +41,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mur47.gunlukprogramim.R
-import com.mur47.gunlukprogramim.core.TemplateTask
 import kotlinx.coroutines.flow.collectLatest
 
 private val TABS = listOf(
@@ -49,6 +49,14 @@ private val TABS = listOf(
 
 @Composable
 fun AppRoot(vm: AppViewModel, actions: PermissionActions) {
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalCategories provides categories) { AppContent(vm, actions) }
+}
+
+@Composable
+private fun AppContent(vm: AppViewModel, actions: PermissionActions) {
+    val appSettings by vm.settings.collectAsStateWithLifecycle()
+    var categoriesOpen by rememberSaveable { mutableStateOf(false) }
     val now by vm.now.collectAsStateWithLifecycle()
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     val program by vm.program.collectAsStateWithLifecycle()
@@ -59,7 +67,7 @@ fun AppRoot(vm: AppViewModel, actions: PermissionActions) {
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var settings by rememberSaveable { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<TemplateTask?>(null) }
+    var editing by remember { mutableStateOf<TaskForm?>(null) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
     val snackbar = remember { SnackbarHostState() }
 
@@ -111,10 +119,12 @@ fun AppRoot(vm: AppViewModel, actions: PermissionActions) {
             Box(Modifier.padding(padding)) {
                 when (tab) {
                     0 -> TodayScreen(
-                        date, now, tasks, events, vm::selectDate, vm::choose, vm::openPostpone, vm::clearChoice,
+                        date, now, tasks, events, appSettings.countdown, vm::selectDate,
+                        onAdd = { editing = TaskForm.newOneOff(date, now) }, onEdit = { editing = TaskForm.of(it) }, onOpenProgram = { tab = 1 },
+                        onChoose = vm::choose, onPostpone = vm::openPostpone, onClear = vm::clearChoice,
                         permissionCard = { MissingPermission(permissions, actions) },
                     )
-                    1 -> ProgramScreen(program, now.dayOfWeek.value) { editing = it }
+                    1 -> ProgramScreen(program, now.dayOfWeek.value, { editing = TaskForm.of(it, date) }) { editing = TaskForm.newWeekly(it, date) }
                     2 -> PerformanceScreen(tasks.orEmpty(), now.toLocalDate())
                 }
             }
@@ -123,19 +133,28 @@ fun AppRoot(vm: AppViewModel, actions: PermissionActions) {
         if (settings) {
             BackHandler { settings = false }
             SettingsScreen(
-                permissions, actions,
+                permissions, actions, appSettings, now.toLocalDate(), vm::setCountdown, vm::setDayEnd, { categoriesOpen = true },
                 onBackup = { backup.launch("myday-yedek-${now.toLocalDate()}.json") },
                 onRestore = { restore.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
                 onClose = { settings = false },
             )
         }
-        editing?.let { task ->
+        editing?.let { form ->
             BackHandler { editing = null }
-            ProgramEditScreen(task, vm::saveProgram, { vm.deleteProgram(task.id) }, { editing = null })
+            TaskEditScreen(
+                form, now.toLocalDate(), program, tasks.orEmpty(),
+                onSave = { result, done -> if (result.weekly) vm.saveProgram(result.toTemplates(), done) else vm.saveOneOff(result.toDayTask(), done) },
+                onDelete = { if (form.weekly) vm.deleteProgram(form.id) else vm.deleteOneOff(form.id) },
+                onCategories = { categoriesOpen = true }, onClose = { editing = null },
+            )
+        }
+        if (categoriesOpen) {
+            BackHandler { categoriesOpen = false }
+            CategoriesScreen(vm::saveCategory, vm::deleteCategory) { categoriesOpen = false }
         }
         postpone?.let { state ->
             BackHandler { vm.closePostpone() }
-            PostponeScreen(state, now.toLocalDate(), vm::editDraft, vm::confirmPostpone, vm::closePostpone)
+            PostponeScreen(state, now.toLocalDate(), appSettings.dayEndMin, vm::editDraft, vm::confirmPostpone, vm::closePostpone)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp))
     }
@@ -163,7 +182,7 @@ private fun MissingPermission(permissions: Permissions, actions: PermissionActio
     }
     when {
         !permissions.notifications && "bildirim" !in dismissed -> PermissionCard(
-            "Bildirimleri aç", "Görevden 5 dakika önce hatırlatayım, bitince \"Yaptın mı?\" diye sorayım.",
+            "Bildirimleri aç", "Görevden önce hatırlatayım, bitince \"Yaptın mı?\" diye sorayım.",
             actions.notifications,
         ) { dismiss("bildirim") }
         !permissions.exactAlarms && "alarm" !in dismissed -> PermissionCard(

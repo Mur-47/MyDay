@@ -17,13 +17,13 @@ import com.mur47.gunlukprogramim.MainActivity
 import com.mur47.gunlukprogramim.R
 import com.mur47.gunlukprogramim.core.AlarmKind
 import com.mur47.gunlukprogramim.core.AlarmPlanner
+import com.mur47.gunlukprogramim.core.Category
 import com.mur47.gunlukprogramim.core.DayTask
+import com.mur47.gunlukprogramim.core.DEFAULT_CATEGORIES
 import com.mur47.gunlukprogramim.core.Status
 import com.mur47.gunlukprogramim.core.formatMin
 import com.mur47.gunlukprogramim.core.formatRange
 import com.mur47.gunlukprogramim.data.CalendarEvent
-import com.mur47.gunlukprogramim.ui.color
-import androidx.compose.ui.graphics.toArgb
 
 class Notifier(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -32,7 +32,7 @@ class Notifier(private val context: Context) {
         manager.createNotificationChannels(
             listOf(
                 NotificationChannel(CH_REMIND, "Görev hatırlatmaları", NotificationManager.IMPORTANCE_HIGH)
-                    .apply { description = "Her görevden 5 dakika önce" },
+                    .apply { description = "Görevden önce, seçtiğin süre kala" },
                 NotificationChannel(CH_ASK, "Yaptın mı? soruları", NotificationManager.IMPORTANCE_HIGH)
                     .apply { description = "Görev bitince" },
             ),
@@ -44,12 +44,12 @@ class Notifier(private val context: Context) {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
     @SuppressLint("MissingPermission")
-    fun show(task: DayTask, kind: AlarmKind, conflicts: List<CalendarEvent>) {
+    fun show(task: DayTask, category: Category?, kind: AlarmKind, conflicts: List<CalendarEvent>) {
         if (!allowed()) return
         val target = if (kind == AlarmKind.HATIRLATMA) task.startEpochMin else task.endEpochMin
         val builder = NotificationCompat.Builder(context, if (kind == AlarmKind.HATIRLATMA) CH_REMIND else CH_ASK)
             .setSmallIcon(R.drawable.ic_bugun)
-            .setColor(task.type.color.toArgb())
+            .setColor((category ?: DEFAULT_CATEGORIES[0]).color.toInt())
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
@@ -57,12 +57,16 @@ class Notifier(private val context: Context) {
             .addExtras(Bundle().apply { putString(X_KIND, kind.name); putLong(X_TARGET, target) })
         if (kind == AlarmKind.HATIRLATMA) {
             val warning = conflicts.firstOrNull()?.let { "\nTakviminde çakışma: ${it.title}" }.orEmpty()
-            val text = "${formatMin(task.startMin)} başlıyor · ${formatRange(task.startMin, task.durationMin)}$warning"
+            val text = if (task.isReminder) "Saat ${formatMin(task.startMin)}"
+            else "${formatMin(task.startMin)} başlıyor · ${formatRange(task.startMin, task.durationMin)}$warning"
             builder.setContentTitle(task.title).setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
         } else {
-            builder.setContentTitle("Yaptın mı?")
+            // Süresiz hatırlatıcıda bu bildirim, saati geldiğinde çıkan asıl hatırlatmadır.
+            if (task.isReminder) builder.setContentTitle(task.title).setContentText("Saati geldi · ${formatMin(task.startMin)}")
+            else builder.setContentTitle("Yaptın mı?")
                 .setContentText("${task.title} · ${formatRange(task.startMin, task.durationMin)}")
+            builder
                 .addAction(0, Status.YAPILDI.label, choose(task.id, Status.YAPILDI))
                 .addAction(0, Status.ERTELENDI.label, open(task.id, postpone = true))
                 .addAction(0, Status.PASS.label, choose(task.id, Status.PASS))

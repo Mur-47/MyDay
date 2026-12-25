@@ -3,21 +3,17 @@ package com.mur47.gunlukprogramim.core
 import java.time.LocalDate
 
 object ProgramRules {
-    /** Haftalık programa [candidate] eklenebilir/güncellenebilir mi? Sorun yoksa null. */
-    fun validate(candidate: TemplateTask, all: List<TemplateTask>): String? {
-        val sameDay = all.filter { it.dayOfWeek == candidate.dayOfWeek && it.id != candidate.id }
-        return when {
-            candidate.dayOfWeek !in 1..7 -> "Geçersiz gün."
-            candidate.title.isBlank() -> "Görev adı boş olamaz."
-            candidate.startMin !in 0 until 24 * 60 -> "Geçersiz saat."
-            candidate.endMin <= candidate.startMin -> "Bitiş, başlangıçtan sonra olmalı."
-            candidate.endMin > DAY_LIMIT_MIN -> "Görev en geç 23:00'te bitmeli."
-            sameDay.size >= MAX_TASKS_PER_DAY -> "Bir günde en fazla $MAX_TASKS_PER_DAY görev olabilir."
-            else -> sameDay.firstOrNull {
-                candidate.startMin < it.endMin && candidate.endMin > it.startMin
-            }?.let { "\"${it.title}\" ile çakışıyor (${formatMin(it.startMin)}–${formatMin(it.endMin)})." }
-        }
+    /** Kaydedilebilir mi? Sorun yoksa null. Bitiş = başlangıç, süresiz hatırlatıcı demektir. */
+    fun validate(title: String, startMin: Int, endMin: Int): String? = when {
+        title.isBlank() -> "Görev adı boş olamaz."
+        startMin !in 0 until DAY_MIN -> "Geçersiz saat."
+        endMin < startMin -> "Bitiş, başlangıçtan sonra olmalı. Gece yarısını aşan görevi iki ayrı görev olarak ekle."
+        endMin > DAY_MIN -> "Görev en geç gece yarısı bitmeli."
+        else -> null
     }
+
+    fun validate(t: TemplateTask): String? =
+        if (t.dayOfWeek !in 1..7) "Geçersiz gün." else validate(t.title, t.startMin, t.endMin)
 
     data class DaySync(
         val insert: List<DayTask>,
@@ -37,10 +33,12 @@ object ProgramRules {
         for (t in today) {
             val row = existing.firstOrNull { it.templateId == t.id }
             if (row == null) {
-                insert += DayTask(0, date, t.startMin, t.endMin - t.startMin, t.type, t.title, templateId = t.id)
+                insert += DayTask(0, date, t.startMin, t.endMin - t.startMin, t.type, t.title,
+                    templateId = t.id, remindBefore = t.remindBefore, fixed = t.fixed)
             } else if (untouched(row)) {
                 val new = row.copy(
                     startMin = t.startMin, durationMin = t.endMin - t.startMin, type = t.type, title = t.title,
+                    remindBefore = t.remindBefore, fixed = t.fixed,
                 )
                 if (new != row) update += new
             }

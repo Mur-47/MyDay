@@ -26,7 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,16 +46,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.mur47.gunlukprogramim.R
+import com.mur47.gunlukprogramim.core.Countdown
 import com.mur47.gunlukprogramim.core.DayTask
 import com.mur47.gunlukprogramim.core.Stats
 import com.mur47.gunlukprogramim.core.Status
-import com.mur47.gunlukprogramim.core.daysToDgs
+import com.mur47.gunlukprogramim.core.daysUntil
 import com.mur47.gunlukprogramim.core.epochMinute
 import com.mur47.gunlukprogramim.core.formatDuration
 import com.mur47.gunlukprogramim.core.formatMin
@@ -70,7 +74,11 @@ fun TodayScreen(
     now: LocalDateTime,
     tasks: List<DayTask>?,
     events: List<CalendarEvent>,
+    countdown: Countdown?,
     onDate: (LocalDate) -> Unit,
+    onAdd: () -> Unit,
+    onEdit: (DayTask) -> Unit,
+    onOpenProgram: () -> Unit,
     onChoose: (DayTask, Status) -> Unit,
     onPostpone: (DayTask) -> Unit,
     onClear: (DayTask) -> Unit,
@@ -83,16 +91,17 @@ fun TodayScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { DayHeader(date, today, dayTasks, onDate) }
+        item { DayHeader(date, today, dayTasks, countdown, onDate) }
         item { permissionCard() }
         if (tasks != null && dayTasks.isEmpty()) {
             item {
                 Panel {
                     Text("Bu gün için görev yok.", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Haftalık programını Program sekmesinden düzenleyebilirsin.",
+                        "Her hafta tekrarlayan işlerini Program sekmesine, tek seferlikleri doğrudan bu güne ekle.",
                         style = MaterialTheme.typography.bodyMedium, color = YaziSoluk,
                     )
+                    SoftButton("Haftalık programı kur", onOpenProgram, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -107,15 +116,18 @@ fun TodayScreen(
                     it.id != task.id && task.status == Status.BEKLIYOR && it.status == Status.BEKLIYOR &&
                         it.startMin < task.endMin && it.endMin > task.startMin
                 },
-                onChoose = onChoose, onPostpone = onPostpone, onClear = onClear,
+                onChoose = onChoose, onPostpone = onPostpone, onClear = onClear, onEdit = onEdit,
                 modifier = Modifier.animateItem(),
             )
+        }
+        if (tasks != null && date >= today) {
+            item { SoftButton("Görev veya hatırlatıcı ekle", onAdd, Modifier.fillMaxWidth(), rememberVectorPainter(Icons.Filled.Add), Camgobegi) }
         }
     }
 }
 
 @Composable
-private fun DayHeader(date: LocalDate, today: LocalDate, tasks: List<DayTask>, onDate: (LocalDate) -> Unit) {
+private fun DayHeader(date: LocalDate, today: LocalDate, tasks: List<DayTask>, countdown: Countdown?, onDate: (LocalDate) -> Unit) {
     val completion = Stats.completion(tasks, date, date)
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -160,22 +172,22 @@ private fun DayHeader(date: LocalDate, today: LocalDate, tasks: List<DayTask>, o
                         Text("${formatDuration(left)} kaldı", style = MaterialTheme.typography.bodyMedium, color = YaziSoluk)
                     }
                 }
-                DgsCounter(today)
+                if (countdown != null) CountdownView(countdown, today)
             }
         }
     }
 }
 
 @Composable
-private fun DgsCounter(today: LocalDate) {
-    val days = daysToDgs(today)
+private fun CountdownView(countdown: Countdown, today: LocalDate) {
+    val days = daysUntil(today, countdown.date)
     Column {
-        Text("DGS · 18 Temmuz 2027", style = MaterialTheme.typography.labelMedium, color = YaziSoluk)
+        Text("${countdown.name} · ${countdown.date.dayAndYear()}", style = MaterialTheme.typography.labelMedium, color = YaziSoluk)
         Text(
             when {
                 days > 0 -> "$days gün kaldı"
-                days == 0L -> "Sınav bugün"
-                else -> "Sınav geçti"
+                days == 0L -> "Bugün"
+                else -> "Geçti"
             },
             style = MaterialTheme.typography.titleLarge, color = Camgobegi,
         )
@@ -187,9 +199,11 @@ private fun DgsCounter(today: LocalDate) {
 fun TaskCard(
     task: DayTask, active: Boolean, today: LocalDate, conflicts: List<CalendarEvent>, overlaps: DayTask?,
     onChoose: (DayTask, Status) -> Unit, onPostpone: (DayTask) -> Unit, onClear: (DayTask) -> Unit,
+    onEdit: (DayTask) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val color = task.type.color
+    val category = categoryOf(task.type)
+    val color = category.tint
     val shape = RoundedCornerShape(24.dp)
     val burst = remember { Animatable(1f) }
     var previous by remember { mutableStateOf(task.status) }
@@ -212,12 +226,15 @@ fun TaskCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Tag(task.type.label, color)
+                Tag(category.name, color)
                 if (active) Tag("Şimdi", Yazi)
                 if (task.carried) Tag("Ertelenip geldi", YaziSoluk)
                 if (task.shifted) Tag("Saati kaydı", YaziSoluk)
+                if (task.isReminder) Tag("Hatırlatıcı", YaziSoluk)
+                if (task.fixed) Tag("Sabit saat", YaziSoluk)
             }
-            Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 Text(
                     task.title, style = MaterialTheme.typography.titleLarge,
                     color = if (task.status == Status.BEKLIYOR) Yazi else YaziSoluk,
@@ -225,8 +242,16 @@ fun TaskCard(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(formatRange(task.startMin, task.durationMin), style = MaterialTheme.typography.titleMedium, color = color)
-                    Text(formatDuration(task.durationMin), style = MaterialTheme.typography.bodyLarge, color = YaziSoluk)
+                    if (!task.isReminder) {
+                        Text(formatDuration(task.durationMin), style = MaterialTheme.typography.bodyLarge, color = YaziSoluk)
+                    }
                 }
+            }
+            if (task.isOneOff && task.status == Status.BEKLIYOR && task.date >= today) {
+                IconButton({ onEdit(task) }, Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.Edit, "Görevi düzenle", Modifier.size(22.dp), tint = YaziSoluk)
+                }
+            }
             }
             conflicts.forEach {
                 Warning("Takviminde çakışma: ${it.title} (${clock(it.startEpochMin)}–${clock(it.endEpochMin)})")

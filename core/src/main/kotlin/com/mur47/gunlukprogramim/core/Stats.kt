@@ -20,7 +20,7 @@ data class PeriodStats(
     val completion: Completion,
     val postponed: Int,
     val passed: Int,
-    val minutesByType: Map<TaskType, Int>,
+    val minutesByType: Map<String, Int>,
 )
 
 object Stats {
@@ -55,9 +55,8 @@ object Stats {
             completion = completion(counted, from, to),
             postponed = inRange.count { it.status == Status.ERTELENDI },
             passed = inRange.count { it.status == Status.PASS },
-            minutesByType = TaskType.entries.associateWith { type ->
-                inRange.filter { it.type == type && it.status == Status.YAPILDI }.sumOf { it.durationMin }
-            },
+            minutesByType = inRange.filter { it.status == Status.YAPILDI && it.durationMin > 0 }
+                .groupBy { it.type }.mapValues { (_, list) -> list.sumOf { it.durationMin } },
         )
     }
 

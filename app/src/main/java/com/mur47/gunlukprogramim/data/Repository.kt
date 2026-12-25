@@ -1,8 +1,14 @@
 package com.mur47.gunlukprogramim.data
 
 import androidx.room.withTransaction
+import com.mur47.gunlukprogramim.core.AppSettings
 import com.mur47.gunlukprogramim.core.Backup
 import com.mur47.gunlukprogramim.core.BackupDto
+import com.mur47.gunlukprogramim.core.Category
+import com.mur47.gunlukprogramim.core.Countdown
+import com.mur47.gunlukprogramim.core.CountdownDto
+import com.mur47.gunlukprogramim.core.DEFAULT_CATEGORIES
+import com.mur47.gunlukprogramim.core.DEFAULT_DAY_END_MIN
 import com.mur47.gunlukprogramim.core.DayTask
 import com.mur47.gunlukprogramim.core.Move
 import com.mur47.gunlukprogramim.core.MoveKind
@@ -16,7 +22,10 @@ import com.mur47.gunlukprogramim.core.RowChange
 import com.mur47.gunlukprogramim.core.Status
 import com.mur47.gunlukprogramim.core.TemplateTask
 import com.mur47.gunlukprogramim.core.Undo
+import com.mur47.gunlukprogramim.core.clockText
 import com.mur47.gunlukprogramim.core.epochMinute
+import com.mur47.gunlukprogramim.core.settings
+import com.mur47.gunlukprogramim.core.toCategory
 import com.mur47.gunlukprogramim.core.toDto
 import com.mur47.gunlukprogramim.core.toMin
 import com.mur47.gunlukprogramim.core.toTask
@@ -46,6 +55,21 @@ class Repository(
         dao.observeTasks().distinctUntilChanged().map { list -> list.map { it.toModel() } }
     val program: Flow<List<TemplateTask>> = dao.observeProgram().map { list -> list.map { it.toModel() } }
 
+    val categories: Flow<List<Category>> = dao.observeCategories().map { list -> list.map { it.toModel() } }
+    val settings: Flow<AppSettings> = dao.observeSettings().map(::readSettings)
+
+    private fun readSettings(rows: List<SettingEntity>): AppSettings {
+        val map = rows.associate { it.key to it.value }
+        val name = map[AppDao.COUNTDOWN_NAME].orEmpty()
+        val date = map[AppDao.COUNTDOWN_DATE].orEmpty()
+        return AppSettings(
+            if (name.isEmpty() || date.isEmpty()) null else Countdown(name, LocalDate.parse(date)),
+            map[AppDao.DAY_END]?.toIntOrNull() ?: DEFAULT_DAY_END_MIN,
+        )
+    }
+
+    suspend fun category(key: String): Category? = dao.categories().firstOrNull { it.key == key }?.toModel()
+
     private fun nowMin(): Long = now().let { epochMinute(it.toLocalDate(), it.toLocalTime().toMin()) }
 
     suspend fun allTasks(): List<DayTask> = dao.tasks().map { it.toModel() }
@@ -57,8 +81,11 @@ class Repository(
             val days = dao.days()
             val today = now().toLocalDate()
             if (days.isEmpty() && dao.program().isEmpty()) {
-                seed()?.let { text ->
-                    Backup.decode(text).program.forEach { dao.upsertProgram(it.toTemplate().toEntity()) }
+                val seeded = seed()?.let(Backup::decode)
+                if (seeded != null) {
+                    writeSetup(seeded)
+                } else if (dao.categories().isEmpty()) {
+                    DEFAULT_CATEGORIES.forEachIndexed { i, c -> dao.upsertCategory(c.toEntity(i)) }
                 }
             }
             createDays(days.firstOrNull()?.let(LocalDate::ofEpochDay) ?: today, today.plusDays(HORIZON_DAYS), days.toSet())
@@ -127,7 +154,7 @@ class Repository(
         val all = allTasks()
         val task = all.firstOrNull { it.id == taskId } ?: return PlanResult.Invalid(0, "Görev bulunamadı.")
         // Kullanıcı Yapıldı/Pass seçimini Ertelendi'ye çevirebilir.
-        return PostponePlanner(now()) { d -> all.filter { it.date == d } }
+        return PostponePlanner(now(), readSettings(dao.settings()).dayEndMin) { d -> all.filter { it.date == d } }
             .plan(task.copy(status = Status.BEKLIYOR), requests)
     }
 
@@ -146,6 +173,7 @@ class Repository(
                     changes += RowChange(before.toDto(row.operationId), old.toDto(opId))
                     val new = DayTask(
                         0, move.newDate, move.newStart, before.durationMin, before.type, before.title, carried = true,
+                        remindBefore = before.remindBefore, fixed = before.fixed,
                     )
                     val newId = dao.insertTask(new.toEntity())
                     changes += RowChange(null, new.copy(id = newId).toDto())
@@ -192,9 +220,9 @@ class Repository(
 
     // --- Haftalık program ---
 
-    suspend fun saveProgram(task: TemplateTask): String? = changeProgram {
-        val error = ProgramRules.validate(task, dao.program().map { it.toModel() })
-        if (error == null) dao.upsertProgram(task.copy(title = task.title.trim()).toEntity())
+    suspend fun saveProgram(tasks: List<TemplateTask>): String? = changeProgram {
+        val error = tasks.firstNotNullOfOrNull(ProgramRules::validate)
+        if (error == null) tasks.forEach { dao.upsertProgram(it.copy(title = it.title.trim()).toEntity()) }
         error
     }
 
@@ -223,11 +251,91 @@ class Repository(
         return error
     }
 
+    // --- Tek seferlik görevler ---
+
+    /** Yeni ([DayTask.id] = 0) ya da elle eklenmiş, henüz bekleyen bir görevi kaydeder. */
+    suspend fun saveOneOff(task: DayTask): String? {
+        ProgramRules.validate(task.title, task.startMin, task.endMin)?.let { return it }
+        if (task.date < now().toLocalDate()) return "Geçmiş bir gün seçilemez."
+        ensureDay(task.date)
+        val error = db.withTransaction {
+            val clean = task.copy(title = task.title.trim())
+            if (task.id == 0L) {
+                dao.insertTask(settle(clean).toEntity())
+                return@withTransaction null
+            }
+            val row = dao.task(task.id)
+            if (row == null || !row.toModel().isOneOff || row.status != Status.BEKLIYOR.name) {
+                return@withTransaction "Bu görev artık düzenlenemez."
+            }
+            dao.updateTask(settle(clean).toEntity(row.operationId))
+            null
+        }
+        onChanged()
+        return error
+    }
+
+    suspend fun deleteOneOff(id: Long) {
+        db.withTransaction { if (dao.task(id)?.toModel()?.isOneOff == true) dao.deleteTask(id) }
+        onChanged()
+    }
+
+    // --- Kategoriler ve ayarlar ---
+
+    /** [Category.key] boşsa yeni kategori oluşturur. */
+    suspend fun saveCategory(category: Category): String? = db.withTransaction {
+        val all = dao.categories()
+        val name = category.name.trim()
+        val old = all.firstOrNull { it.key == category.key }
+        when {
+            name.isEmpty() -> "Kategori adı boş olamaz."
+            all.any { !it.archived && it.key != category.key && it.name.equals(name, ignoreCase = true) } ->
+                "Bu adda bir kategori zaten var."
+            else -> {
+                val key = category.key.ifEmpty { java.util.UUID.randomUUID().toString() }
+                val position = old?.position ?: ((all.maxOfOrNull { it.position } ?: -1) + 1)
+                dao.upsertCategory(category.copy(key = key, name = name).toEntity(position))
+                null
+            }
+        }
+    }
+
+    /** Geçmişte kullanılan kategori gizlenir ki eski kayıtlar ve istatistikler bozulmasın. */
+    suspend fun deleteCategory(key: String): String? = db.withTransaction {
+        val row = dao.categories().firstOrNull { it.key == key } ?: return@withTransaction null
+        when {
+            dao.categories().count { !it.archived } <= 1 -> "En az bir kategori kalmalı."
+            dao.program().any { it.type == key } -> "Bu kategori haftalık programda kullanılıyor. Önce o görevlerin kategorisini değiştir."
+            dao.categoryUses(key) > 0 -> { dao.upsertCategory(row.copy(archived = true)); null }
+            else -> { dao.deleteCategory(key); null }
+        }
+    }
+
+    suspend fun setCountdown(countdown: Countdown?) = db.withTransaction {
+        dao.putSetting(SettingEntity(AppDao.COUNTDOWN_NAME, countdown?.name?.trim().orEmpty()))
+        dao.putSetting(SettingEntity(AppDao.COUNTDOWN_DATE, countdown?.date?.toString().orEmpty()))
+    }
+
+    suspend fun setDayEnd(min: Int) = dao.putSetting(SettingEntity(AppDao.DAY_END, min.toString()))
+
+    /** Yedekteki kategorileri, ayarları ve haftalık programı yazar. */
+    private suspend fun writeSetup(backup: BackupDto) {
+        backup.kategoriler.forEachIndexed { i, c -> dao.upsertCategory(c.toCategory().toEntity(i)) }
+        val settings = backup.settings()
+        setCountdown(settings.countdown)
+        setDayEnd(settings.dayEndMin)
+        backup.program.forEach { dao.upsertProgram(it.toTemplate().toEntity()) }
+    }
+
     // --- Yedek ---
 
     suspend fun exportJson(): String = db.withTransaction {
+        val settings = readSettings(dao.settings())
         Backup.encode(
             BackupDto(
+                kategoriler = dao.categories().map { it.toModel().toDto() },
+                sayac = settings.countdown?.let { CountdownDto(it.name, it.date.toString()) },
+                gunSonu = clockText(settings.dayEndMin),
                 program = dao.program().map { it.toModel().toDto() },
                 gunler = dao.days().map { LocalDate.ofEpochDay(it).toString() },
                 gorevler = dao.tasks().map { it.toModel().toDto(it.operationId) },
@@ -241,7 +349,8 @@ class Repository(
         val backup = Backup.decode(text)
         db.withTransaction {
             dao.clearProgram(); dao.clearTasks(); dao.clearDays(); dao.clearOperations()
-            backup.program.forEach { dao.upsertProgram(it.toTemplate().toEntity()) }
+            dao.clearCategories(); dao.clearSettings()
+            writeSetup(backup)
             backup.gunler.forEach { dao.insertDay(DayEntity(LocalDate.parse(it).toEpochDay())) }
             backup.gorevler.forEach { dao.insertTask(it.toTask().toEntity(it.operationId)) }
             backup.islemler.forEach { dao.insertOperation(OperationEntity(it.id, json.encodeToString(it.log))) }

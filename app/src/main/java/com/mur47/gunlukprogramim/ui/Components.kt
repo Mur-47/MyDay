@@ -71,6 +71,9 @@ import java.time.format.DateTimeFormatter
 private val dayFormat = DateTimeFormatter.ofPattern("d MMMM EEEE", App.TURKISH)
 private val shortFormat = DateTimeFormatter.ofPattern("d MMM EEE", App.TURKISH)
 
+private val yearFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", App.TURKISH)
+
+fun LocalDate.dayAndYear(): String = format(yearFormat)
 fun LocalDate.long(): String = format(dayFormat)
 fun LocalDate.short(): String = format(shortFormat)
 
@@ -211,7 +214,7 @@ fun DateDialog(initial: LocalDate, min: LocalDate, onDismiss: () -> Unit, onPick
     fun LocalDate.millis() = atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initial.millis(),
-        yearRange = min.year..min.year + 2,
+        yearRange = min.year..min.year + 10,
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= min.millis()
             override fun isSelectableYear(year: Int) = year >= min.year

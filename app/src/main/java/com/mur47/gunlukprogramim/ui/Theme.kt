@@ -4,13 +4,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.mur47.gunlukprogramim.core.Category
 import com.mur47.gunlukprogramim.core.DayLevel
 import com.mur47.gunlukprogramim.core.Status
-import com.mur47.gunlukprogramim.core.TaskType
 
 val Zemin = Color(0xFF07080D)
 val Kart = Color(0xFF11131C)
@@ -23,13 +24,13 @@ val Yesil = Color(0xFF39FF88)
 val Kirmizi = Color(0xFFFF3B5C)
 val Uyari = Color(0xFFFFD166)
 
-val TaskType.color: Color
-    get() = when (this) {
-        TaskType.DGS -> Camgobegi
-        TaskType.INGILIZCE -> Color(0xFFB388FF)
-        TaskType.PROJE -> Color(0xFFFF9100)
-        TaskType.GITAR -> Color(0xFFFF4FD8)
-    }
+val Category.tint: Color get() = Color(color)
+
+val LocalCategories = staticCompositionLocalOf<List<Category>> { emptyList() }
+
+@Composable
+fun categoryOf(key: String): Category =
+    LocalCategories.current.firstOrNull { it.key == key } ?: Category(key, "Diğer", 0xFFA9AFC3)
 
 val Status.color: Color
     get() = when (this) {

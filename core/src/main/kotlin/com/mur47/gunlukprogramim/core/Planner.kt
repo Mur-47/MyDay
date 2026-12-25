@@ -21,7 +21,7 @@ sealed interface PlanResult {
     /** Onaya hazır. */
     data class Ready(override val moves: List<Move>) : PlanResult
 
-    /** [task] 23:00'ü aşıyor, kullanıcıdan yeni tarih ve saat istenmeli. */
+    /** [task] gün sonunu aşıyor, kullanıcıdan yeni tarih ve saat istenmeli. */
     data class NeedsNewTime(val task: DayTask, override val moves: List<Move>) : PlanResult
 
     /** [requestIndex] numaralı istek geçersiz. */
@@ -33,15 +33,21 @@ sealed interface PlanResult {
 /**
  * Erteleme ve kaydırma hesabı. Veriyi değiştirmez, yalnızca ne olacağını söyler.
  *
- * İlk istek ertelenen görevdir. Sonraki istekler, 23:00'ü aşan görevler için
+ * İlk istek ertelenen görevdir. Sonraki istekler, gün sonunu ([dayEndMin]) aşan görevler için
  * kullanıcının sırayla verdiği yeni tarih ve saatlerdir.
+ *
+ * Sabit saatli görevler ve süresiz hatırlatıcılar kendiliğinden kaymaz; kayan görevler
+ * sabit saatlilerin ardına geçer.
  */
 class PostponePlanner(
     private val now: LocalDateTime,
+    private val dayEndMin: Int = DEFAULT_DAY_END_MIN,
     private val tasksOn: (LocalDate) -> List<DayTask>,
 ) {
     private class Slot(val original: DayTask, var date: LocalDate, var start: Int) {
         val end get() = start + original.durationMin
+        val movable get() = !original.fixed && !original.isReminder
+        fun overlaps(from: Int, to: Int) = !original.isReminder && from < end && to > start
     }
 
     private val slots = LinkedHashMap<Long, Slot>()
@@ -59,7 +65,7 @@ class PostponePlanner(
 
         requests.forEachIndexed { index, request ->
             val slot = if (index == 0) slots.getValue(first.id) else {
-                // Yalnızca sıradaki 23:00'ü aşan görev için istek kabul edilir.
+                // Yalnızca sıradaki gün sonunu ([dayEndMin]) aşan görev için istek kabul edilir.
                 val next = nextOverflow()
                 if (next == null || next.original.id != request.taskId) {
                     return PlanResult.Invalid(index, "Bu görev için yeni saat gerekmiyor.")
@@ -70,11 +76,12 @@ class PostponePlanner(
                 return PlanResult.Invalid(index, it)
             }
             load(request.date)
-            pinnedConflict(slot, request)?.let {
+            conflict(slot, request)?.let {
+                val which = if (it.original.id in pinned) "Az önce yerleştirdiğin" else "Saati sabit olan"
                 return PlanResult.Invalid(
                     index,
-                    "Az önce yerleştirdiğin \"${it.original.title}\" ile çakışıyor " +
-                        "(${formatRange(it.start, it.original.durationMin)}).",
+                    "$which \"${it.original.title}\" ile çakışıyor " +
+                        "(${formatRange(it.start, it.original.durationMin)}). Başka bir saat seç.",
                 )
             }
             if (index == 0 && request.date == first.date) shiftSameDay(slot, request)
@@ -86,7 +93,7 @@ class PostponePlanner(
         return if (overflow == null) PlanResult.Ready(moves)
         else PlanResult.NeedsNewTime(
             overflow.original,
-            moves.filter { it.newStart + it.task.durationMin <= DAY_LIMIT_MIN },
+            moves.filter { it.newStart + it.task.durationMin <= dayEndMin },
         )
     }
 
@@ -105,17 +112,17 @@ class PostponePlanner(
             target.isBefore(now.withSecond(0).withNano(0)) -> "Geçmiş bir saat seçilemez."
             isFirst && !target.isAfter(task.date.atStartOfDay().plusMinutes(task.startMin.toLong())) ->
                 "Yeni saat, görevin şimdiki saatinden sonra olmalı."
-            request.startMin + task.durationMin > DAY_LIMIT_MIN ->
+            request.startMin + task.durationMin > dayEndMin ->
                 "Görev ${formatMin(request.startMin + task.durationMin)} saatinde biterdi. " +
-                    "En geç 23:00'te bitecek bir saat seç."
+                    "En geç ${formatMin(dayEndMin)} saatinde bitecek bir saat seç."
             else -> null
         }
     }
 
-    private fun pinnedConflict(slot: Slot, request: MoveRequest): Slot? {
-        val end = request.startMin + slot.original.durationMin
-        return pinnedOn(request.date).firstOrNull {
-            it !== slot && request.startMin < it.end && end > it.start
+    private fun conflict(slot: Slot, request: MoveRequest): Slot? {
+        if (slot.original.isReminder) return null
+        return obstacles(request.date, slot).firstOrNull {
+            it.overlaps(request.startMin, request.startMin + slot.original.durationMin)
         }
     }
 
@@ -123,11 +130,21 @@ class PostponePlanner(
     private fun shiftSameDay(slot: Slot, request: MoveRequest) {
         val oldStart = slot.start
         val delta = request.startMin - oldStart
-        slots.values
-            .filter { it !== slot && it.date == request.date && it.start >= oldStart }
-            .forEach { it.start += delta }
         slot.start = request.startMin
         pinned += slot.original.id
+        if (slot.original.isReminder) return
+
+        val fixed = obstacles(request.date, slot)
+        // Biri sabit bir görevin ardına atlarsa sonrakiler onun üstüne binmesin.
+        var cursor: Int? = null
+        slots.values
+            .filter { it !== slot && it.movable && it.date == request.date && it.start >= oldStart }
+            .sortedWith(compareBy({ it.start }, { it.original.id }))
+            .forEach { other ->
+                val target = other.start + delta
+                other.start = skip(maxOf(target, cursor ?: target), other.original.durationMin, fixed)
+                if (cursor != null || other.start != target) cursor = maxOf(cursor ?: 0, other.end + GAP_MIN)
+            }
     }
 
     /** Başka gün: çakışan ve sonrasındaki görevler, 5 dk arayla gerektiği kadar ileri kayar. */
@@ -136,30 +153,35 @@ class PostponePlanner(
         slot.start = request.startMin
         pinned += slot.original.id
 
-        val fixed = pinnedOn(request.date).sortedBy { it.start }
+        if (slot.original.isReminder) return
+
+        val fixed = obstacles(request.date, slot)
         var cursor = slot.end + GAP_MIN
         slots.values
-            .filter { it.date == request.date && it.original.id !in pinned && it.end > slot.start }
+            .filter { it.movable && it.date == request.date && it.original.id !in pinned && it.end > slot.start }
             .sortedWith(compareBy({ it.start }, { it.original.id }))
             .forEach { other ->
                 if (other.start < cursor) {
-                    var start = cursor
-                    for (f in fixed) {
-                        val clashes = start < f.end + GAP_MIN &&
-                            start + other.original.durationMin + GAP_MIN > f.start
-                        if (clashes) start = f.end + GAP_MIN
-                    }
-                    other.start = start
+                    other.start = skip(cursor, other.original.durationMin, fixed)
                 }
                 cursor = other.end + GAP_MIN
             }
     }
 
-    private fun pinnedOn(date: LocalDate) =
-        slots.values.filter { it.original.id in pinned && it.date == date }
+    /** [start] saatinden başlayıp engellerin ardındaki ilk uygun saat. */
+    private fun skip(start: Int, duration: Int, obstacles: List<Slot>): Int = obstacles.fold(start) { s, o ->
+        val gap = if (o.original.id in pinned) GAP_MIN else 0
+        if (o.overlaps(s - gap, s + duration + gap)) o.end + GAP_MIN else s
+    }
+
+    /** Yerinden oynatılamayanlar: elle yerleştirilenler ve sabit saatliler. */
+    private fun obstacles(date: LocalDate, except: Slot) = slots.values
+        .filter { it !== except && it.date == date && (it.original.id in pinned || it.original.fixed) }
+        .filter { !it.original.isReminder }
+        .sortedBy { it.start }
 
     private fun nextOverflow(): Slot? = slots.values
-        .filter { it.isMoved && it.end > DAY_LIMIT_MIN }
+        .filter { it.isMoved && it.end > dayEndMin }
         .minWithOrNull(compareBy({ it.date }, { it.start }, { it.original.id }))
 
     private val Slot.isMoved get() = date != original.date || start != original.startMin

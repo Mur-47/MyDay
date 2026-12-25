@@ -7,7 +7,7 @@ import android.content.pm.PackageManager
 import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
-import com.mur47.gunlukprogramim.core.DAY_LIMIT_MIN
+import com.mur47.gunlukprogramim.core.DAY_MIN
 import com.mur47.gunlukprogramim.core.DayTask
 import com.mur47.gunlukprogramim.core.epochMinute
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +18,7 @@ data class CalendarEvent(val title: String, val startEpochMin: Long, val endEpoc
 
 fun List<CalendarEvent>.conflicting(date: LocalDate, startMin: Int, durationMin: Int): List<CalendarEvent> {
     val start = epochMinute(date, startMin)
-    return filter { it.startEpochMin < start + durationMin && it.endEpochMin > start }
+    return filter { it.startEpochMin < start + durationMin && it.endEpochMin > start && durationMin > 0 }
 }
 
 fun List<CalendarEvent>.conflicting(task: DayTask) = conflicting(task.date, task.startMin, task.durationMin)
@@ -32,7 +32,7 @@ class CalendarReader(private val context: Context) {
         if (!hasPermission()) return@withContext emptyList()
         val uri = Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, epochMinute(date, 0) * 60_000)
-            ContentUris.appendId(it, epochMinute(date, DAY_LIMIT_MIN) * 60_000)
+            ContentUris.appendId(it, epochMinute(date, DAY_MIN) * 60_000)
         }.build()
         try {
             context.contentResolver.query(

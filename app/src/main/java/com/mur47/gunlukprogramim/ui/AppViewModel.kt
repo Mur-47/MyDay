@@ -6,7 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mur47.gunlukprogramim.App
 import com.mur47.gunlukprogramim.core.BackupException
-import com.mur47.gunlukprogramim.core.DAY_LIMIT_MIN
+import com.mur47.gunlukprogramim.core.AppSettings
+import com.mur47.gunlukprogramim.core.Category
+import com.mur47.gunlukprogramim.core.Countdown
 import com.mur47.gunlukprogramim.core.DayTask
 import com.mur47.gunlukprogramim.core.Move
 import com.mur47.gunlukprogramim.core.MoveKind
@@ -63,6 +65,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Null: henüz yüklenmedi. */
     val tasks: StateFlow<List<DayTask>?> = repo.tasks.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val program: StateFlow<List<TemplateTask>> = repo.program.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val categories: StateFlow<List<Category>> = repo.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val settings: StateFlow<AppSettings> = repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     val selectedDate = MutableStateFlow(app.clock().toLocalDate())
     val postpone = MutableStateFlow<PostponeState?>(null)
@@ -137,7 +142,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val soon = (now.toLocalTime().toMin() + 14) / 5 * 5
             start = maxOf(if (task.date == today) task.startMin + 30 else task.startMin, soon)
         } else if (date == task.date) start += 30
-        if (start + task.durationMin > DAY_LIMIT_MIN) { date = date.plusDays(1); start = task.startMin }
+        if (start + task.durationMin > settings.value.dayEndMin) { date = date.plusDays(1); start = task.startMin }
         postpone.value = PostponeState(listOf(Draft(task, date, start)))
         replan()
     }
@@ -212,9 +217,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Program ---
 
-    fun saveProgram(task: TemplateTask, onResult: (String?) -> Unit) {
-        viewModelScope.launch { onResult(repo.saveProgram(task)) }
+    fun saveProgram(tasks: List<TemplateTask>, onResult: (String?) -> Unit) {
+        viewModelScope.launch { onResult(repo.saveProgram(tasks)) }
     }
+
+    fun saveOneOff(task: DayTask, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val error = repo.saveOneOff(task)
+            if (error == null) selectDate(task.date)
+            onResult(error)
+        }
+    }
+
+    fun deleteOneOff(id: Long) {
+        viewModelScope.launch { repo.deleteOneOff(id); say("Görev silindi.") }
+    }
+
+    // --- Kategoriler ve ayarlar ---
+
+    fun saveCategory(category: Category, onResult: (String?) -> Unit) {
+        viewModelScope.launch { onResult(repo.saveCategory(category)) }
+    }
+
+    fun deleteCategory(key: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch { onResult(repo.deleteCategory(key)) }
+    }
+
+    fun setCountdown(countdown: Countdown?) { viewModelScope.launch { repo.setCountdown(countdown) } }
+    fun setDayEnd(min: Int) { viewModelScope.launch { repo.setDayEnd(min) } }
 
     fun deleteProgram(id: Long) {
         viewModelScope.launch { repo.deleteProgram(id); say("Görev programdan silindi.") }

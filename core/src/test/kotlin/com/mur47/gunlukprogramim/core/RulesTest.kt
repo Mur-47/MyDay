@@ -14,27 +14,21 @@ class RulesTest {
     private val monday: LocalDate = LocalDate.of(2027, 3, 1)
 
     private fun t(id: Long, date: LocalDate, status: Status, start: Int = 600, dur: Int = 60) =
-        DayTask(id, date, start, dur, TaskType.DGS, "Görev $id", status, templateId = id)
+        DayTask(id, date, start, dur, "IS", "Görev $id", status, templateId = id)
 
-    private fun tpl(id: Long, day: Int, start: Int, end: Int) = TemplateTask(id, day, TaskType.GITAR, "Ders $id", start, end)
+    private fun tpl(id: Long, day: Int, start: Int, end: Int) = TemplateTask(id, day, "SPOR", "Ders $id", start, end)
 
     // --- Program ---
 
-    @Test fun `gunde en fazla 2 gorev`() {
-        val all = listOf(tpl(1, 1, 600, 660), tpl(2, 1, 700, 760))
-        assertNotNull(ProgramRules.validate(tpl(3, 1, 800, 860), all))
-        assertNull(ProgramRules.validate(tpl(3, 2, 800, 860), all))
-        assertNull(ProgramRules.validate(tpl(2, 1, 800, 860), all)) // düzenleme sınırı aşmaz
+    @Test fun `gorev kurallari`() {
+        assertNull(ProgramRules.validate(tpl(1, 1, 600, 660)))
+        assertNull(ProgramRules.validate(tpl(1, 1, 600, 600))) // süresiz hatırlatıcı
+        assertNull(ProgramRules.validate(tpl(1, 1, 1380, DAY_MIN)))
+        assertNotNull(ProgramRules.validate(tpl(1, 1, 700, 600)))
+        assertNotNull(ProgramRules.validate(tpl(1, 1, 700, 760).copy(title = " ")))
     }
 
-    @Test fun `programda cakisma, ters saat ve 23 00 sonrasi reddedilir`() {
-        val all = listOf(tpl(1, 1, 600, 660))
-        assertNotNull(ProgramRules.validate(tpl(2, 1, 630, 700), all))
-        assertNotNull(ProgramRules.validate(tpl(2, 1, 700, 700), all))
-        assertNotNull(ProgramRules.validate(tpl(2, 1, 1350, 1381), all))
-    }
-
-    @Test fun `ertelenip gelen gorev 2 siniri disinda, program degisince dokunulmamis gorevler guncellenir`() {
+    @Test fun `program degisince dokunulmamis gorevler guncellenir`() {
         val template = listOf(tpl(1, 1, 600, 660), tpl(2, 1, 700, 760))
         val carried = t(9, monday, Status.BEKLIYOR, 900).copy(templateId = null, carried = true)
         val sync = ProgramRules.syncDay(monday, template, listOf(carried))
@@ -84,7 +78,7 @@ class RulesTest {
         val all = listOf(t(1, monday, Status.YAPILDI), t(2, monday.plusDays(3), Status.BEKLIYOR))
         val p = Stats.period(all, monday, monday.plusDays(6), monday)
         assertEquals(100, p.completion.percent)
-        assertEquals(60, p.minutesByType[TaskType.DGS])
+        assertEquals(60, p.minutesByType["IS"])
     }
 
     @Test fun `seri gorevsiz gunu atlar, bugun bitmediyse bozulmaz, kirmizida sifirlanir`() {
@@ -105,7 +99,7 @@ class RulesTest {
         assertNull(Stats.heatmapWeeks(monday).last()[1])
     }
 
-    @Test fun `dgs sayaci`() = assertEquals(1L, daysToDgs(LocalDate.of(2027, 7, 17)))
+    @Test fun sayac() = assertEquals(1L, daysUntil(monday, monday.plusDays(1)))
 
     // --- Alarmlar ---
 
@@ -136,6 +130,24 @@ class RulesTest {
             AlarmPlanner.plan(listOf(t(1, monday, Status.BEKLIYOR)), now),
         )
         assertTrue(AlarmPlanner.plan(listOf(t(1, monday, Status.BEKLIYOR)), now + 3000).isEmpty())
+    }
+
+    @Test fun `hatirlatma suresi goreve gore, hatirlatici tek bildirim`() {
+        val now = epochMinute(monday, 480)
+        fun triggers(t: DayTask) = AlarmPlanner.plan(listOf(t), now).map { it.triggerEpochMin - epochMinute(monday, 0) }
+        val task = t(1, monday, Status.BEKLIYOR)
+        assertEquals(listOf(570L, 660L), triggers(task.copy(remindBefore = 30)))
+        assertEquals(listOf(600L, 660L), triggers(task.copy(remindBefore = 0)))
+        assertEquals(listOf(660L), triggers(task.copy(remindBefore = NO_REMINDER)))
+        assertEquals(listOf(600L), triggers(task.copy(durationMin = 0, remindBefore = 0)))
+        assertEquals(listOf(585L, 600L), triggers(task.copy(durationMin = 0, remindBefore = 15)))
+    }
+
+    @Test fun `alarm sayisi android sinirini asmaz, en yakinlar kurulur`() {
+        val many = (1L..400L).map { t(it, monday.plusDays(it / 30), Status.BEKLIYOR) }
+        val plan = AlarmPlanner.plan(many.reversed(), epochMinute(monday, 0))
+        assertEquals(AlarmPlanner.MAX_ALARMS, plan.size)
+        assertEquals(plan.minOf { it.triggerEpochMin }, epochMinute(monday, 595))
     }
 
     // --- Geri alma ---
@@ -183,6 +195,7 @@ class RulesTest {
     @Test fun `yedek gidis donus`() {
         val (_, _, log) = log()
         val dto = BackupDto(
+            kategoriler = DEFAULT_CATEGORIES.map { it.toDto() }, sayac = CountdownDto("Sınav", "2027-06-01"),
             program = listOf(tpl(1, 1, 600, 660).toDto()), gunler = listOf(monday.toString()),
             gorevler = log.rows().values.map { it.toDto(operationId = 5) }, islemler = listOf(OperationDto(5, log)),
         )
@@ -190,11 +203,24 @@ class RulesTest {
         assertEquals(tpl(1, 1, 600, 660), dto.program[0].toTemplate())
     }
 
+    @Test fun `eski surum yedegi eski kategorilerle acilir`() {
+        val dto = Backup.decode("""{"surum":1,"program":[{"gun":1,"tur":"PROJE","ad":"x","baslangic":"09:00","bitis":"10:00"}]}""")
+        assertEquals(LEGACY_CATEGORIES, dto.kategoriler.map { it.toCategory() })
+        assertEquals(LEGACY_COUNTDOWN, dto.settings().countdown)
+    }
+
+    @Test fun `gece yarisi biten gorev yedekte korunur`() {
+        val t = tpl(1, 1, 0, DAY_MIN)
+        assertEquals(t, t.toDto().toTemplate())
+        assertEquals(tpl(1, 1, 0, 0), tpl(1, 1, 0, 0).toDto().toTemplate())
+    }
+
     @Test fun `bozuk yedek reddedilir`() {
-        val good = BackupDto(program = listOf(tpl(1, 1, 600, 660).toDto()))
+        val good = BackupDto(kategoriler = DEFAULT_CATEGORIES.map { it.toDto() }, program = listOf(tpl(1, 1, 600, 660).toDto()))
         listOf(
-            "merhaba", "{}", Backup.encode(good.copy(surum = 2)),
-            Backup.encode(good.copy(program = (1L..3L).map { tpl(it, 1, 600 + it.toInt() * 100, 650 + it.toInt() * 100).toDto() })),
+            "merhaba", "{}", Backup.encode(good.copy(surum = 3)),
+            Backup.encode(good.copy(program = listOf(tpl(1, 1, 700, 600).toDto()))),
+            Backup.encode(good.copy(program = listOf(tpl(1, 1, 600, 700).copy(type = "YOK").toDto()))),
             Backup.encode(good.copy(gorevler = listOf(t(1, monday, Status.BEKLIYOR).toDto()))),
             Backup.encode(good.copy(gunler = listOf("dün"))),
         ).forEach { assertThrows(it, BackupException::class.java) { Backup.decode(it) } }

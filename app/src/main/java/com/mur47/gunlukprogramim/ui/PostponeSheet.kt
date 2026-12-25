@@ -36,10 +36,10 @@ import com.mur47.gunlukprogramim.core.formatRange
 import com.mur47.gunlukprogramim.data.CalendarEvent
 import java.time.LocalDate
 
-/** Tam ekran erteleme: yeni tarih/saat, 23:00'ü aşanlar için ek sorular ve onay öncesi önizleme. */
+/** Tam ekran erteleme: yeni tarih/saat, gün sonunu aşanlar için ek sorular ve onay öncesi önizleme. */
 @Composable
 fun PostponeScreen(
-    state: PostponeState, today: LocalDate,
+    state: PostponeState, today: LocalDate, dayEnd: Int,
     onEdit: (Int, LocalDate?, Int?) -> Unit, onConfirm: () -> Unit, onClose: () -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = Zemin) {
@@ -54,7 +54,7 @@ fun PostponeScreen(
             ) {
                 state.drafts.forEachIndexed { i, draft ->
                     val error = (state.result as? PlanResult.Invalid)?.takeIf { it.requestIndex == i }?.reason
-                    DraftCard(draft, today, overflow = i > 0, error = error) { d, s -> onEdit(i, d, s) }
+                    DraftCard(draft, today, overflow = i > 0, dayEnd = dayEnd, error = error) { d, s -> onEdit(i, d, s) }
                 }
                 val moves = state.result?.moves.orEmpty()
                 if (moves.isNotEmpty()) Preview(moves, state.conflicts, today)
@@ -70,19 +70,19 @@ fun PostponeScreen(
 
 @Composable
 private fun DraftCard(
-    draft: Draft, today: LocalDate, overflow: Boolean, error: String?, onEdit: (LocalDate?, Int?) -> Unit,
+    draft: Draft, today: LocalDate, overflow: Boolean, dayEnd: Int, error: String?, onEdit: (LocalDate?, Int?) -> Unit,
 ) {
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     val task = draft.task
     Panel(border = if (overflow) Kirmizi else Cizgi) {
         if (overflow) {
-            Text("Bu görev 23:00'ü aşıyor", style = MaterialTheme.typography.titleMedium, color = Kirmizi)
+            Text("Bu görev gün sonunu (${dayEnd.asClock()}) aşıyor", style = MaterialTheme.typography.titleMedium, color = Kirmizi)
         }
         Text(task.title, style = MaterialTheme.typography.titleMedium)
         Text(
             "Şu an: ${relativeDay(task.date, today) ?: task.date.short()} ${formatRange(task.startMin, task.durationMin)}" +
-                " · ${formatDuration(task.durationMin)}",
+                (if (task.isReminder) "" else " · ${formatDuration(task.durationMin)}"),
             style = MaterialTheme.typography.bodyMedium, color = YaziSoluk,
         )
         Text("Yeni tarih ve saat", style = MaterialTheme.typography.labelLarge)
@@ -123,7 +123,7 @@ private fun Preview(moves: List<Move>, conflicts: Map<Long, List<CalendarEvent>>
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     move.task.title + if (move.kind == MoveKind.KAYDI) " (kayıyor)" else "",
-                    style = MaterialTheme.typography.labelLarge, color = move.task.type.color,
+                    style = MaterialTheme.typography.labelLarge, color = categoryOf(move.task.type).tint,
                 )
                 TimeLine("Eski", move.task.date, move.task.startMin, move.task.durationMin, today, false)
                 TimeLine("Yeni", move.newDate, move.newStart, move.task.durationMin, today, true)

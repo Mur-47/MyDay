@@ -31,7 +31,7 @@ class AlarmReceiver : BroadcastReceiver() {
             app.repository.markNotified(task, reminded = kind == AlarmKind.HATIRLATMA)
             val conflicts =
                 if (kind == AlarmKind.HATIRLATMA) app.calendar.events(task.date).conflicting(task) else emptyList()
-            app.notifier.show(task, kind, conflicts)
+            app.notifier.show(task, app.repository.category(task.type), kind, conflicts)
         }
         app.repository.ensureDays()
         app.syncAlarms()
