@@ -1,0 +1,170 @@
+package com.mur47.gunlukprogramim
+
+import android.Manifest
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.mur47.gunlukprogramim.core.Backup
+import com.mur47.gunlukprogramim.core.MoveRequest
+import com.mur47.gunlukprogramim.core.PlanResult
+import com.mur47.gunlukprogramim.core.Status
+import com.mur47.gunlukprogramim.core.TaskType
+import com.mur47.gunlukprogramim.core.TemplateTask
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowAlarmManager
+
+/** Uygulamayı açıp gezer; görüntüler build/ekranlar altına yazılır. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w393dp-h852dp-xhdpi")
+class ScreenshotTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private lateinit var app: App
+
+    @Before fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        app.clock = { at(DAY, 9, 40) }
+        app.seed = { DEMO_PROGRAM }
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CALENDAR)
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        captureScreenRoboImage(
+            "build/ekranlar/$name.png", roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record),
+        )
+    }
+
+    private fun waitText(text: String) = rule.waitUntil(10_000) {
+        rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun launch(block: () -> Unit) {
+        ActivityScenario.launch(MainActivity::class.java).use { _ -> waitText("Örnek konu tekrarı"); block() }
+    }
+
+    @Test fun `bugun, erteleme ve geri alma`() = launch {
+        shot("1-bugun")
+        rule.onAllNodesWithText("Ertelendi")[0].performClick()
+        waitText("Onaylarsan değişecekler")
+        rule.onNodeWithText("+30 dk").performClick()
+        rule.waitUntil(10_000) { runCatching { rule.onNodeWithText("Onayla").assertIsEnabled() }.isSuccess }
+        shot("2-ertele")
+        rule.onNodeWithText("Onayla").performClick()
+        waitText("Ertelenip geldi")
+        shot("3-ertelendi")
+        rule.onAllNodesWithText("Geri al")[0].performScrollTo().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Ertelenip geldi").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test fun `yapildi secimi`() = launch {
+        rule.onAllNodesWithText("Yapıldı")[0].performClick()
+        waitText("1/2 görev yapıldı")
+        shot("4-yapildi")
+        rule.onNodeWithText("Geri al").performClick()
+        waitText("0/2 görev yapıldı")
+        rule.onNodeWithContentDescription("Sonraki gün").performClick()
+        waitText("Yarın")
+    }
+
+    @Test fun `23 00 asimi yeni saat sorar`() {
+        app.clock = { at(DAY, 20) }
+        launch {
+            runBlocking {
+                val (first, second) = Backup.decode(app.repository.exportJson()).program
+                app.repository.saveProgram(TemplateTask(second.id, 1, TaskType.GITAR, second.ad, 1305, 1365))
+                app.repository.saveProgram(TemplateTask(first.id, 1, TaskType.DGS, first.ad, 1200, 1270))
+            }
+            waitText("20:00")
+            rule.onAllNodesWithText("Ertelendi")[0].performClick()
+            waitText("Bu görev 23:00'ü aşıyor")
+            rule.onNodeWithText("Onayla").assertIsNotEnabled()
+            shot("5-23-asimi")
+            rule.onAllNodesWithText("Yarın aynı saat")[1].performScrollTo().performClick()
+            rule.waitUntil(10_000) { runCatching { rule.onNodeWithText("Onayla").assertIsEnabled() }.isSuccess }
+        }
+    }
+
+    @Test fun `program ve ayarlar`() = launch {
+        rule.onNodeWithText("Program").performClick()
+        waitText("Pazartesi")
+        shot("6-program")
+        rule.onAllNodesWithText("Örnek konu tekrarı")[0].performClick()
+        waitText("Görevi düzenle")
+        shot("7-duzenle")
+        rule.onNodeWithText("Başlangıç", substring = true).performScrollTo().performClick()
+        waitText("Başlangıç saati")
+        shot("8-saat")
+        rule.onNodeWithText("Tamam").performClick()
+        rule.onNodeWithContentDescription("Kapat").performClick()
+        rule.onNodeWithContentDescription("Ayarlar").performClick()
+        shot("9-ayarlar")
+    }
+
+    @Test fun performans() {
+        // 11 aylık uydurma geçmiş
+        runBlocking {
+            app.clock = { at(DAY.minusDays(330), 8) }
+            app.repository.ensureDays()
+            app.clock = { at(DAY, 9, 40) }
+            app.repository.ensureDays()
+            val random = java.util.Random(3)
+            // Alarm eşitlemesi her seçimde çalışmasın diye yedek üzerinden doldurulur.
+            val backup = Backup.decode(app.repository.exportJson())
+            app.repository.importJson(
+                Backup.encode(
+                    backup.copy(gorevler = backup.gorevler.map {
+                        val r = random.nextInt(100)
+                        if (it.date >= DAY.toString()) it
+                        else it.copy(status = (if (r < 80) Status.YAPILDI else if (r < 90) Status.BEKLIYOR else Status.PASS).name)
+                    }),
+                ),
+            )
+            val t = app.repository.allTasks().first { it.date == DAY.minusDays(2) }
+            app.repository.setStatus(t.id, Status.BEKLIYOR)
+            val plan = app.repository.plan(t.id, listOf(MoveRequest(t.id, DAY, 800))) as PlanResult.Ready
+            app.repository.applyPlan(plan.moves)
+        }
+        launch {
+            rule.onNodeWithText("Performans").performClick()
+            waitText("Son 12 ay")
+            shot("10-performans")
+            rule.onNodeWithContentDescription("27 Şubat Cumartesi", substring = true).performClick()
+            waitText("Yeni saati")
+            shot("11-gun-ayrintisi")
+        }
+    }
+
+    @Test fun `erteleme tarih secici`() = launch {
+        rule.onAllNodesWithText("Ertelendi")[0].performClick()
+        waitText("Onaylarsan değişecekler")
+        rule.onAllNodesWithText("Bugün").let { it[it.fetchSemanticsNodes().lastIndex] }.performClick()
+        waitText("Tamam")
+        shot("12-tarih")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.3f)
+    fun `kucuk ekran buyuk yazi`() = launch { shot("13-kucuk-ekran") }
+}
